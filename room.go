@@ -4,16 +4,22 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"strings"
 	"sync"
 	"time"
 )
 
+const (
+	maxChatMessageRunes = 200
+)
+
 type Room struct {
-	id      string
-	players map[string]*Player // keyed by player ID
-	clients map[string]*Client // keyed by player ID
-	admin   *Client
-	mu      sync.Mutex
+	id        string
+	players   map[string]*Player // keyed by player ID
+	clients   map[string]*Client // keyed by player ID
+	admin     *Client
+	adminFeed []LobbyFeedItem
+	mu        sync.Mutex
 
 	game Game
 }
@@ -65,6 +71,100 @@ func (r *Room) GetPlayer(playerID string) (Player, bool) {
 	return *p, true
 }
 
+func (r *Room) recordAdminFeedLocked(item LobbyFeedItem) {
+	r.adminFeed = append(r.adminFeed, item)
+}
+
+func (r *Room) sendFeedHistoryLocked(client *Client) {
+	if len(r.adminFeed) == 0 {
+		return
+	}
+
+	items := make([]LobbyFeedItem, len(r.adminFeed))
+	copy(items, r.adminFeed)
+	err := client.SendJSON(LobbyFeedHistoryMessage{
+		Type:  "lobby_feed_history",
+		Items: items,
+	})
+	if err != nil {
+		log.Println(err)
+	}
+}
+
+func (r *Room) notifyConnectionLocked(event, nickname, text string) {
+	ts := time.Now().Format("15:04:05")
+	r.recordAdminFeedLocked(LobbyFeedItem{
+		Kind:      "system",
+		Event:     event,
+		Nickname:  nickname,
+		Text:      text,
+		Timestamp: ts,
+	})
+
+	msg, err := json.Marshal(AdminNotificationMessage{
+		Type:      "admin_notification",
+		Event:     event,
+		Nickname:  nickname,
+		Text:      text,
+		Timestamp: ts,
+	})
+	if err != nil {
+		log.Println(err)
+		return
+	}
+
+	r.broadcastLocked(msg)
+}
+
+func (r *Room) SendChatMessage(playerID string, rawText string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.game.phase != PhaseLobby {
+		return false
+	}
+
+	p, exists := r.players[playerID]
+	if !exists || !p.Online {
+		return false
+	}
+
+	text := strings.TrimSpace(rawText)
+	if text == "" {
+		return false
+	}
+
+	runes := []rune(text)
+	if len(runes) > maxChatMessageRunes {
+		text = string(runes[:maxChatMessageRunes])
+	}
+
+	ts := time.Now().Format("15:04:05")
+
+	r.recordAdminFeedLocked(LobbyFeedItem{
+		Kind:      "chat",
+		PlayerID:  p.ID,
+		Nickname:  p.Nickname,
+		Text:      text,
+		Timestamp: ts,
+	})
+
+	msg, err := json.Marshal(LobbyChatBroadcast{
+		Type:      "lobby_chat",
+		PlayerID:  p.ID,
+		Nickname:  p.Nickname,
+		Text:      text,
+		Timestamp: ts,
+	})
+	if err != nil {
+		log.Println(err)
+		return false
+	}
+
+	r.broadcastLocked(msg)
+	return true
+}
+
 func (r *Room) Connect(playerID string, client *Client) bool {
 	r.mu.Lock()
 
@@ -80,8 +180,22 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 	r.clients[playerID] = client
 
 	wasOnline := p.Online
+	isReconnect := p.hasConnected
 	p.Online = true
+	p.hasConnected = true
 	p.connGen++
+
+	if r.game.phase == PhaseLobby {
+		r.sendFeedHistoryLocked(client)
+	}
+
+	if !wasOnline {
+		if isReconnect {
+			r.notifyConnectionLocked("reconnect", p.Nickname, p.Nickname+" yeniden bağlandı.")
+		} else {
+			r.notifyConnectionLocked("join", p.Nickname, p.Nickname+" yarışmaya katıldı.")
+		}
+	}
 
 	switch r.game.phase {
 	case PhaseLobby:
@@ -172,6 +286,7 @@ func (r *Room) Disconnect(playerID string, client *Client) {
 		}
 
 		log.Printf("Player disconnected: Nickname: [%s]\n", p.Nickname)
+		r.notifyConnectionLocked("leave", p.Nickname, p.Nickname+" yarışmadan ayrıldı.")
 
 		if r.game.phase != PhaseLobby {
 			p.Online = false
@@ -297,6 +412,8 @@ func (r *Room) ConnectAdmin(client *Client) {
 
 	oldConn := r.admin
 	r.admin = client
+
+	r.sendFeedHistoryLocked(client)
 
 	switch r.game.phase {
 	case PhaseLobby:

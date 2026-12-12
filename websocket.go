@@ -150,6 +150,17 @@ func (a *App) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			default:
 				client.cancel()
 			}
+
+		case "chat_message":
+			var s ChatMessage
+
+			err = json.Unmarshal(msg, &s)
+			if err != nil {
+				log.Println(err)
+				continue
+			}
+
+			a.Room.SendChatMessage(p.ID, s.Text)
 		}
 	}
 }

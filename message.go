@@ -32,11 +32,46 @@ type AnswerMessage struct {
 	Option     *int `json:"option"`
 }
 
+type ChatMessage struct {
+	Signal        // "chat_message"
+	Text   string `json:"text"`
+}
+
 // Server -> Client (All)
 
 type LobbyPlayersMessage struct {
 	Signal                   // "lobby_players"
 	Players []PlayerIdentity `json:"players"`
+}
+
+type LobbyChatBroadcast struct {
+	Signal           // "lobby_chat"
+	PlayerID  string `json:"player_id"`
+	Nickname  string `json:"nickname"`
+	Text      string `json:"text"`
+	Timestamp string `json:"timestamp"`
+}
+
+type AdminNotificationMessage struct {
+	Signal           // "admin_notification"
+	Event     string `json:"event"`
+	Nickname  string `json:"nickname"`
+	Text      string `json:"text"`
+	Timestamp string `json:"timestamp"`
+}
+
+type LobbyFeedItem struct {
+	Kind      string `json:"kind"`
+	Event     string `json:"event,omitempty"`
+	PlayerID  string `json:"player_id,omitempty"`
+	Nickname  string `json:"nickname"`
+	Text      string `json:"text"`
+	Timestamp string `json:"timestamp"`
+}
+
+type LobbyFeedHistoryMessage struct {
+	Signal                  // "lobby_feed_history"
+	Items   []LobbyFeedItem `json:"items"`
 }
 
 type ReadyMessage struct {

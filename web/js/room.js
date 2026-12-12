@@ -1,6 +1,7 @@
 import { PlayerList } from "./player-list.js";
 import { bindQuizControls } from "./quiz-controls.js";
 import { GameView } from "./game-view.js";
+import { LobbyChat } from "./lobby-chat.js";
 
 const isAdmin = document.body.dataset.screen === "admin";
 const currentId = document.body.dataset.playerId;
@@ -10,6 +11,7 @@ window.quizRoom = Object.freeze({ players });
 const path = isAdmin ? "/admin/ws" : "/ws";
 const protocol = location.protocol === "https:" ? "wss:" : "ws:";
 const game = new GameView(isAdmin, currentId, send);
+const lobbyChat = new LobbyChat(isAdmin, currentId, send);
 let socket;
 let synced = false;
 let retryTimer;
@@ -24,6 +26,10 @@ function send(message) {
 const updateStartButton = isAdmin ? bindQuizControls(players, send,
   () => synced && socket.readyState === WebSocket.OPEN && game.phase === "lobby") : null;
 
+function updateLobbyChatAvailability() {
+  lobbyChat.setEnabled(!isAdmin && synced && socket?.readyState === WebSocket.OPEN && game.phase === "lobby");
+}
+
 function receive(message) {
   const fresh = !synced;
   switch (message?.type) {
@@ -35,6 +41,15 @@ function receive(message) {
       game.show("lobby");
       players.replace(message.players.map(p => ({ id: p.ID, nickname: p.Nickname, online: true })));
       break;
+    case "lobby_feed_history":
+      lobbyChat.replaceHistory(message.items);
+      return;
+    case "admin_notification":
+      lobbyChat.addSystemNotification(message);
+      return;
+    case "lobby_chat":
+      lobbyChat.addChatMessage(message);
+      return;
     case "ready":
       game.ready(message.deadline, message.server_time);
       break;
@@ -56,6 +71,7 @@ function receive(message) {
   }
   synced = true;
   game.setConnected(true);
+  updateLobbyChatAvailability();
   updateStartButton?.();
   document.getElementById("connection").hidden = true;
 }
@@ -80,6 +96,7 @@ function connect() {
     synced = false;
     game.setConnected(false);
     players.setUnavailable();
+    updateLobbyChatAvailability();
     updateStartButton?.();
     const retry = retries < 4;
     document.getElementById("connection-text").textContent = retry
@@ -100,6 +117,7 @@ window.addEventListener("pagehide", () => {
   synced = false;
   previous?.close();
   game.setConnected(false);
+  updateLobbyChatAvailability();
   updateStartButton?.();
 });
 window.addEventListener("pageshow", event => {

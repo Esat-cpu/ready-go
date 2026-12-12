@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -215,5 +216,164 @@ func TestNetworkAddressValidationAndEndpoints(t *testing.T) {
 	app.handleAdminQR(badQRRec, badQRReq)
 	if badQRRec.Code != http.StatusBadRequest {
 		t.Errorf("expected 400 for loopback IP in /admin/qr, got %d", badQRRec.Code)
+	}
+}
+
+func TestConnectionNotificationsForAdminAndPlayers(t *testing.T) {
+	r := NewRoom("test")
+	admin := newTestClient()
+	r.ConnectAdmin(admin)
+	drain(t, admin)
+
+	p1 := NewPlayer("Ahmet")
+	p2 := NewPlayer("Mehmet")
+	if err := r.Join(p1); err != nil {
+		t.Fatalf("join p1: %v", err)
+	}
+	if err := r.Join(p2); err != nil {
+		t.Fatalf("join p2: %v", err)
+	}
+
+	c1 := newTestClient()
+	c2 := newTestClient()
+	if !r.Connect(p1.ID, c1) {
+		t.Fatal("connect p1 failed")
+	}
+	if !r.Connect(p2.ID, c2) {
+		t.Fatal("connect p2 failed")
+	}
+
+	adminMsgs := drain(t, admin)
+	var notifTexts []string
+	for _, m := range adminMsgs {
+		if m["type"] == "admin_notification" {
+			notifTexts = append(notifTexts, m["text"].(string))
+		}
+	}
+	if len(notifTexts) != 2 {
+		t.Fatalf("expected 2 join notifications for admin, got %d: %v", len(notifTexts), notifTexts)
+	}
+	if notifTexts[0] != "Ahmet yarışmaya katıldı." || notifTexts[1] != "Mehmet yarışmaya katıldı." {
+		t.Errorf("unexpected join notification texts: %v", notifTexts)
+	}
+
+	// Regular players must ALSO receive admin_notification system messages.
+	var p1NotifTexts []string
+	for _, m := range drain(t, c1) {
+		if m["type"] == "admin_notification" {
+			p1NotifTexts = append(p1NotifTexts, m["text"].(string))
+		}
+	}
+	if len(p1NotifTexts) != 2 {
+		t.Fatalf("expected 2 join notifications for player 1, got %d: %v", len(p1NotifTexts), p1NotifTexts)
+	}
+	if p1NotifTexts[0] != "Ahmet yarışmaya katıldı." || p1NotifTexts[1] != "Mehmet yarışmaya katıldı." {
+		t.Errorf("unexpected player 1 join notification texts: %v", p1NotifTexts)
+	}
+	drain(t, c2)
+
+	// Simulate page refresh for p1 within the 2-second grace window: no leave/reconnect should fire.
+	r.Disconnect(p1.ID, c1)
+	c1Refreshed := newTestClient()
+	if !r.Connect(p1.ID, c1Refreshed) {
+		t.Fatal("reconnect p1 after refresh failed")
+	}
+	for _, m := range drain(t, admin) {
+		if m["type"] == "admin_notification" {
+			t.Fatalf("unexpected notification on quick page refresh: %v", m)
+		}
+	}
+	drain(t, c1Refreshed)
+
+	// Simulate genuine disconnect (> 2 seconds) for p2, then reconnect during a game.
+	r.mu.Lock()
+	r.game.phase = PhaseQuestion
+	r.game.quiz = testQuiz(1)
+	r.game.currQuestNumber = 0
+	r.game.questionDeadline = time.Now().Add(10 * time.Second)
+	r.mu.Unlock()
+
+	r.Disconnect(p2.ID, c2)
+	time.Sleep(2150 * time.Millisecond)
+
+	leaveMsg := lastOfType(t, drain(t, admin), "admin_notification")
+	if leaveMsg["event"] != "leave" || leaveMsg["text"] != "Mehmet yarışmadan ayrıldı." {
+		t.Errorf("unexpected leave notification on admin: %v", leaveMsg)
+	}
+	p1LeaveMsg := lastOfType(t, drain(t, c1Refreshed), "admin_notification")
+	if p1LeaveMsg["event"] != "leave" || p1LeaveMsg["text"] != "Mehmet yarışmadan ayrıldı." {
+		t.Errorf("unexpected leave notification on player 1: %v", p1LeaveMsg)
+	}
+
+	c2Rejoined := newTestClient()
+	if !r.Connect(p2.ID, c2Rejoined) {
+		t.Fatal("reconnect p2 failed")
+	}
+	reconnMsg := lastOfType(t, drain(t, admin), "admin_notification")
+	if reconnMsg["event"] != "reconnect" || reconnMsg["text"] != "Mehmet yeniden bağlandı." {
+		t.Errorf("unexpected reconnect notification on admin: %v", reconnMsg)
+	}
+	p1ReconnMsg := lastOfType(t, drain(t, c1Refreshed), "admin_notification")
+	if p1ReconnMsg["event"] != "reconnect" || p1ReconnMsg["text"] != "Mehmet yeniden bağlandı." {
+		t.Errorf("unexpected reconnect notification on player 1: %v", p1ReconnMsg)
+	}
+}
+
+func TestLobbyChatAndHistoryLimit(t *testing.T) {
+	tr := newTestRoom(t, "p1", "p2")
+	tr.room.mu.Lock()
+	tr.room.players["p1"].Nickname = "Zeynep"
+	tr.room.players["p2"].Nickname = "Can"
+	tr.room.mu.Unlock()
+
+	if tr.room.SendChatMessage("p1", "   ") {
+		t.Error("blank chat message must be rejected")
+	}
+
+	if !tr.room.SendChatMessage("p1", "Herkese bol şans!") {
+		t.Fatal("valid lobby chat message rejected")
+	}
+
+	adminChat := lastOfType(t, drain(t, tr.admin), "lobby_chat")
+	if adminChat["nickname"] != "Zeynep" || adminChat["text"] != "Herkese bol şans!" {
+		t.Errorf("unexpected lobby_chat on admin: %v", adminChat)
+	}
+
+	playerChat := lastOfType(t, drain(t, tr.clients["p2"]), "lobby_chat")
+	if playerChat["nickname"] != "Zeynep" || playerChat["text"] != "Herkese bol şans!" {
+		t.Errorf("unexpected lobby_chat on player: %v", playerChat)
+	}
+
+	tr.room.mu.Lock()
+	initialFeedLen := len(tr.room.adminFeed)
+	tr.room.mu.Unlock()
+
+	// Send 35 messages to verify adminFeed retains all items in chronological order without a 30-item cap.
+	for i := range 35 {
+		tr.room.SendChatMessage("p2", fmt.Sprintf("Mesaj %d", i))
+	}
+	tr.drainAll(t)
+
+	tr.room.mu.Lock()
+	feedLen := len(tr.room.adminFeed)
+	firstSentText := tr.room.adminFeed[initialFeedLen].Text
+	newestText := tr.room.adminFeed[feedLen-1].Text
+	tr.room.mu.Unlock()
+
+	expectedLen := initialFeedLen + 35
+	if feedLen != expectedLen {
+		t.Errorf("expected adminFeed length %d, got %d", expectedLen, feedLen)
+	}
+	if firstSentText != "Mesaj 0" {
+		t.Errorf("expected oldest sent feed item 'Mesaj 0', got %q", firstSentText)
+	}
+	if newestText != "Mesaj 34" {
+		t.Errorf("expected newest feed item 'Mesaj 34', got %q", newestText)
+	}
+
+	// Chat outside lobby must be rejected.
+	tr.setPhase(PhaseQuestion)
+	if tr.room.SendChatMessage("p1", "Soru sırasında mesaj") {
+		t.Error("chat message outside lobby must be rejected")
 	}
 }

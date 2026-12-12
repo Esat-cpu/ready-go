@@ -63,6 +63,21 @@
             <p class="game-status" id="game-status" role="status">Yarışma başlamadı.</p>
             <p class="field-hint" id="start-help">Başlatmak için yarışma seçilmeli ve en az bir oyuncu çevrimiçi olmalı.</p>
           </section>
+          <section class="card lobby-chat-card" aria-labelledby="lobby-chat-title">
+            <div class="card-heading">
+              <h2 id="lobby-chat-title">Lobi sohbeti ve bildirimler</h2>
+              <div class="chat-filters" role="group" aria-label="Mesaj filtresi">
+                <button class="chat-filter-btn" type="button" data-filter="all" aria-pressed="true">Tümü</button>
+                <button class="chat-filter-btn" type="button" data-filter="chat" aria-pressed="false">Sohbet</button>
+                <button class="chat-filter-btn" type="button" data-filter="system" aria-pressed="false">Sistem</button>
+              </div>
+            </div>
+            <div class="empty-state chat-empty" id="lobby-chat-empty">
+              <h3>Henüz mesaj veya bildirim yok</h3>
+              <p>Oyuncu bağlantı bildirimleri ve lobi mesajları burada görünecek.</p>
+            </div>
+            <ul class="lobby-feed-list" id="lobby-feed-list" role="log" aria-live="polite" aria-label="Lobi sohbeti ve sistem bildirimleri" hidden></ul>
+          </section>
         </div>
       </section>
       <section class="game-view ready-stage" data-view="ready" aria-label="Hazırlık" hidden>
