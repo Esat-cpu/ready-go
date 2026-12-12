@@ -377,3 +377,30 @@ func TestLobbyChatAndHistoryLimit(t *testing.T) {
 		t.Error("chat message outside lobby must be rejected")
 	}
 }
+
+func TestStaleReadyTimerDoesNotAdvancePastQuizEnd(t *testing.T) {
+	tr := newTestRoom(t, "p1")
+	tr.startQuestion(t, testQuiz(2))
+	tr.setPhase(PhaseLeaderboard)
+
+	if !tr.room.Next(tr.admin) {
+		t.Fatal("expected next to enter PhaseReady")
+	}
+
+	// Immediately advance to the final question and finish the game before the 2s ready timer fires.
+	tr.room.mu.Lock()
+	tr.room.game.currQuestNumber = 1
+	tr.room.game.phase = PhaseLeaderboard
+	tr.room.mu.Unlock()
+
+	if !tr.room.Next(tr.admin) {
+		t.Fatal("expected next to finish the game")
+	}
+
+	// Wait past the 2-second ready window; stale timer must not panic or change phase.
+	time.Sleep(2100 * time.Millisecond)
+
+	if got := tr.phase(); got != PhaseFinished {
+		t.Fatalf("expected phase to remain PhaseFinished, got %v", got)
+	}
+}

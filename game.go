@@ -9,7 +9,9 @@ type Game struct {
 	questionGen      uint64
 	questionDeadline time.Time
 	questionTimer    *time.Timer
+	readyGen         uint64
 	readyDeadline    time.Time
+	readyTimer       *time.Timer
 	answers          map[string]Answer // keyed by player ID
 	distribution     []int
 }
