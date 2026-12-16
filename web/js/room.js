@@ -44,7 +44,7 @@ function receive(message) {
     case "lobby_feed_history":
       lobbyChat.replaceHistory(message.items);
       return;
-    case "admin_notification":
+    case "lobby_notification":
       lobbyChat.addSystemNotification(message);
       return;
     case "lobby_chat":
