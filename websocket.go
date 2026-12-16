@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -11,49 +12,103 @@ import (
 	"github.com/coder/websocket"
 )
 
+const sendQueueSize = 32
+
+type QueueType int
+
+const (
+	sendQ QueueType = iota
+	chatSendQ
+)
+
 type Client struct {
-	conn   *websocket.Conn
-	cancel context.CancelFunc
-	send   chan []byte
+	conn     *websocket.Conn
+	cancel   context.CancelFunc
+	send     chan []byte
+	chatSend chan []byte
+}
+
+func (c *Client) writeMsg(ctx context.Context, msg []byte) bool {
+	writeCtx, writeCancel := context.WithTimeout(ctx, 2*time.Second)
+
+	err := c.conn.Write(writeCtx, websocket.MessageText, msg)
+	writeCancel()
+	if err != nil {
+		c.cancel()
+
+		if !isExpectedClose(err) {
+			log.Println(err)
+		}
+		return false
+	}
+
+	return true
 }
 
 func (c *Client) writePump(ctx context.Context) {
 	for {
+		// System messages have priority: the first select drains c.send,
+		// and chat is written only when no system message is waiting.
 		select {
 		case msg := <-c.send:
-			writeCtx, writeCancel := context.WithTimeout(ctx, 2*time.Second)
-
-			err := c.conn.Write(writeCtx, websocket.MessageText, msg)
-			writeCancel()
-			if err != nil {
-				c.cancel()
-
-				if !isExpectedClose(err) {
-					log.Println(err)
-				}
-
+			ok := c.writeMsg(ctx, msg)
+			if !ok {
 				return
 			}
+			continue
+		default:
+		}
+
+		select {
+		case msg := <-c.send:
+			ok := c.writeMsg(ctx, msg)
+			if !ok {
+				return
+			}
+
+		case msg := <-c.chatSend:
+			ok := c.writeMsg(ctx, msg)
+			if !ok {
+				return
+			}
+
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-func (c *Client) SendJSON(st any) error {
+func (c *Client) SendOrCancel(to QueueType, msg []byte) {
+	var ch chan []byte
+
+	switch to {
+	case sendQ:
+		ch = c.send
+	case chatSendQ:
+		ch = c.chatSend
+	default:
+		panic(fmt.Sprintf("SendOrCancel: unknown queue type %d", to))
+	}
+
+	select {
+	case ch <- msg:
+	default:
+		c.cancel()
+	}
+}
+
+func (c *Client) SendJSONTo(qt QueueType, st any) error {
 	msg, err := json.Marshal(st)
 	if err != nil {
 		return err
 	}
 
-	select {
-	case c.send <- msg:
-	default:
-		c.cancel()
-	}
+	c.SendOrCancel(qt, msg)
 
 	return nil
 }
+func (c *Client) SendJSON(st any) error     { return c.SendJSONTo(sendQ, st) }
+func (c *Client) ChatSendJSON(st any) error { return c.SendJSONTo(chatSendQ, st) }
 
 func isExpectedClose(err error) bool {
 	switch websocket.CloseStatus(err) {
@@ -84,9 +139,10 @@ func (a *App) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	client := &Client{
-		conn:   conn,
-		cancel: cancel,
-		send:   make(chan []byte, 32),
+		conn:     conn,
+		cancel:   cancel,
+		send:     make(chan []byte, sendQueueSize),
+		chatSend: make(chan []byte, sendQueueSize),
 	}
 
 	ok = a.Room.Connect(p.ID, client)
@@ -139,17 +195,7 @@ func (a *App) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				Accepted:   ok,
 			}
 
-			msg, err := json.Marshal(ackMsg)
-			if err != nil {
-				log.Println(err)
-				return
-			}
-
-			select {
-			case client.send <- msg:
-			default:
-				client.cancel()
-			}
+			client.SendJSON(ackMsg)
 
 		case "chat_message":
 			var s ChatMessage
@@ -205,9 +251,10 @@ func (a *App) handleAdminWebSocket(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	client := &Client{
-		conn:   conn,
-		cancel: cancel,
-		send:   make(chan []byte, 32),
+		conn:     conn,
+		cancel:   cancel,
+		send:     make(chan []byte, sendQueueSize),
+		chatSend: make(chan []byte, sendQueueSize),
 	}
 
 	a.Room.ConnectAdmin(client)

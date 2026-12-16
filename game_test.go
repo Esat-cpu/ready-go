@@ -10,7 +10,11 @@ import (
 // --- Helpers ---
 
 func newTestClient() *Client {
-	return &Client{send: make(chan []byte, 64), cancel: func() {}}
+	return &Client{
+		send:     make(chan []byte, 64),
+		chatSend: make(chan []byte, 64),
+		cancel:   func() {},
+	}
 }
 
 // drain reads every message sent to the client and returns them as decoded JSON.
@@ -18,16 +22,18 @@ func drain(t *testing.T, c *Client) []map[string]any {
 	t.Helper()
 	var out []map[string]any
 	for {
+		var raw []byte
 		select {
-		case raw := <-c.send:
-			var m map[string]any
-			if err := json.Unmarshal(raw, &m); err != nil {
-				t.Fatalf("invalid JSON sent to client: %v", err)
-			}
-			out = append(out, m)
+		case raw = <-c.send:
+		case raw = <-c.chatSend:
 		default:
 			return out
 		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatalf("invalid JSON sent to client: %v", err)
+		}
+		out = append(out, m)
 	}
 }
 

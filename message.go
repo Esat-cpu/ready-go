@@ -70,8 +70,8 @@ type LobbyFeedItem struct {
 }
 
 type LobbyFeedHistoryMessage struct {
-	Signal                  // "lobby_feed_history"
-	Items   []LobbyFeedItem `json:"items"`
+	Signal                 // "lobby_feed_history"
+	Items  []LobbyFeedItem `json:"items"`
 }
 
 type ReadyMessage struct {
