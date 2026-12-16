@@ -52,8 +52,8 @@ type LobbyChatBroadcast struct {
 	Timestamp string `json:"timestamp"`
 }
 
-type AdminNotificationMessage struct {
-	Signal           // "admin_notification"
+type LobbyNotificationMessage struct {
+	Signal           // "lobby_notification"
 	Event     string `json:"event"`
 	Nickname  string `json:"nickname"`
 	Text      string `json:"text"`

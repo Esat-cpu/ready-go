@@ -11,6 +11,7 @@ import (
 
 const (
 	maxChatMessageRunes = 200
+	maxFeedItems        = 50
 )
 
 type Room struct {
@@ -18,7 +19,7 @@ type Room struct {
 	players   map[string]*Player // keyed by player ID
 	clients   map[string]*Client // keyed by player ID
 	admin     *Client
-	adminFeed []LobbyFeedItem
+	lobbyFeed []LobbyFeedItem
 	mu        sync.Mutex
 
 	game Game
@@ -71,17 +72,17 @@ func (r *Room) GetPlayer(playerID string) (Player, bool) {
 	return *p, true
 }
 
-func (r *Room) recordAdminFeedLocked(item LobbyFeedItem) {
-	r.adminFeed = append(r.adminFeed, item)
+func (r *Room) recordLobbyFeedLocked(item LobbyFeedItem) {
+	r.lobbyFeed = append(r.lobbyFeed, item)
 }
 
 func (r *Room) sendFeedHistoryLocked(client *Client) {
-	if len(r.adminFeed) == 0 {
+	if len(r.lobbyFeed) == 0 {
 		return
 	}
 
-	items := make([]LobbyFeedItem, len(r.adminFeed))
-	copy(items, r.adminFeed)
+	items := make([]LobbyFeedItem, len(r.lobbyFeed))
+	copy(items, r.lobbyFeed)
 	err := client.ChatSendJSON(LobbyFeedHistoryMessage{
 		Type:  "lobby_feed_history",
 		Items: items,
@@ -93,7 +94,7 @@ func (r *Room) sendFeedHistoryLocked(client *Client) {
 
 func (r *Room) notifyConnectionLocked(event, nickname, text string) {
 	ts := time.Now().Format("15:04:05")
-	r.recordAdminFeedLocked(LobbyFeedItem{
+	r.recordLobbyFeedLocked(LobbyFeedItem{
 		Kind:      "system",
 		Event:     event,
 		Nickname:  nickname,
@@ -101,8 +102,8 @@ func (r *Room) notifyConnectionLocked(event, nickname, text string) {
 		Timestamp: ts,
 	})
 
-	msg, err := json.Marshal(AdminNotificationMessage{
-		Type:      "admin_notification",
+	msg, err := json.Marshal(LobbyNotificationMessage{
+		Type:      "lobby_notification",
 		Event:     event,
 		Nickname:  nickname,
 		Text:      text,
@@ -141,7 +142,7 @@ func (r *Room) SendChatMessage(playerID string, rawText string) bool {
 
 	ts := time.Now().Format("15:04:05")
 
-	r.recordAdminFeedLocked(LobbyFeedItem{
+	r.recordLobbyFeedLocked(LobbyFeedItem{
 		Kind:      "chat",
 		PlayerID:  p.ID,
 		Nickname:  p.Nickname,
