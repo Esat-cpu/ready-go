@@ -73,6 +73,9 @@ func (r *Room) GetPlayer(playerID string) (Player, bool) {
 }
 
 func (r *Room) recordLobbyFeedLocked(item LobbyFeedItem) {
+	if len(r.lobbyFeed) >= maxFeedItems {
+		r.lobbyFeed = r.lobbyFeed[1:]
+	}
 	r.lobbyFeed = append(r.lobbyFeed, item)
 }
 

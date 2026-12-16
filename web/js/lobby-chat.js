@@ -5,6 +5,9 @@ function formatCurrentTime() {
     .join(":");
 }
 
+// Keep in sync with maxFeedItems in room.go.
+const MAX_FEED_ITEMS = 50;
+
 export class LobbyChat {
   constructor(isAdmin, currentPlayerId, send) {
     this.isAdmin = isAdmin;
@@ -53,7 +56,8 @@ export class LobbyChat {
   replaceHistory(items) {
     if (!Array.isArray(items)) return;
     this.items = items
-      .filter(item => item && typeof item.text === "string" && item.text.trim());
+      .filter(item => item && typeof item.text === "string" && item.text.trim())
+      .slice(-MAX_FEED_ITEMS);
     this.render();
   }
 
@@ -82,66 +86,86 @@ export class LobbyChat {
 
   appendItem(item) {
     this.items.push(item);
-    this.render();
+
+    if (this.items.length > MAX_FEED_ITEMS) {
+      const removed = this.items.shift();
+      // The oldest item is the first rendered one if it passes the filter.
+      if (this.matchesFilter(removed)) {
+        this.list?.firstElementChild?.remove();
+      }
+    }
+
+    if (!this.list || !this.matchesFilter(item)) return;
+    this.list.append(this.createItemElement(item));
+    this.updateVisibility();
   }
 
-  render() {
-    if (!this.list || !this.empty) return;
-    const visible = this.items.filter(item => {
-      if (this.filter === "all") return true;
-      return item.kind === this.filter;
-    });
+  matchesFilter(item) {
+    return this.filter === "all" || item.kind === this.filter;
+  }
 
-    const fragment = document.createDocumentFragment();
-    for (const item of visible) {
-      const li = document.createElement("li");
-      li.className = "feed-item";
+  createItemElement(item) {
+    const li = document.createElement("li");
+    li.className = "feed-item";
 
-      const time = document.createElement("span");
-      time.className = "feed-time";
-      time.textContent = item.timestamp || "";
+    const time = document.createElement("span");
+    time.className = "feed-time";
+    time.textContent = item.timestamp || "";
 
-      if (item.kind === "system") {
-        li.classList.add("feed-system", `feed-system-${item.event || "join"}`);
+    const text = document.createElement("span");
+    text.className = "feed-text";
+    text.textContent = item.text;
 
-        const badge = document.createElement("span");
-        badge.className = "feed-badge";
-        badge.textContent = "Sistem";
+    if (item.kind === "system") {
+      li.classList.add("feed-system", `feed-system-${item.event || "join"}`);
 
-        const sep = document.createElement("span");
-        sep.className = "feed-sep";
-        sep.setAttribute("aria-hidden", "true");
-        sep.textContent = "—";
+      const badge = document.createElement("span");
+      badge.className = "feed-badge";
+      badge.textContent = "Sistem";
 
-        const text = document.createElement("span");
-        text.className = "feed-text";
-        text.textContent = item.text;
+      const sep = document.createElement("span");
+      sep.className = "feed-sep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "—";
 
-        li.append(time, badge, sep, text);
-      } else {
-        li.classList.add("feed-chat");
-        if (this.currentPlayerId && item.player_id === this.currentPlayerId) {
-          li.classList.add("feed-chat-self");
-        }
-
-        const nickBadge = document.createElement("span");
-        nickBadge.className = "feed-badge feed-nickname-badge";
-        nickBadge.textContent = item.nickname;
-
-        const text = document.createElement("span");
-        text.className = "feed-text";
-        text.textContent = item.text;
-
-        li.append(time, nickBadge, text);
+      li.append(time, badge, sep, text);
+    } else {
+      li.classList.add("feed-chat");
+      if (this.currentPlayerId && item.player_id === this.currentPlayerId) {
+        li.classList.add("feed-chat-self");
       }
 
-      fragment.append(li);
+      const nickBadge = document.createElement("span");
+      nickBadge.className = "feed-badge feed-nickname-badge";
+      nickBadge.textContent = item.nickname;
+
+      li.append(time, nickBadge, text);
+    }
+
+    return li;
+  }
+
+  // Full rebuild: only on history replacement and filter changes.
+  render() {
+    if (!this.list || !this.empty) return;
+
+    const fragment = document.createDocumentFragment();
+    for (const item of this.items) {
+      if (this.matchesFilter(item)) {
+        fragment.append(this.createItemElement(item));
+      }
     }
 
     this.list.replaceChildren(fragment);
-    this.list.hidden = visible.length === 0;
-    this.empty.hidden = visible.length > 0;
-    if (visible.length > 0) {
+    this.updateVisibility();
+  }
+
+  updateVisibility() {
+    if (!this.list || !this.empty) return;
+    const hasItems = this.list.childElementCount > 0;
+    this.list.hidden = !hasItems;
+    this.empty.hidden = hasItems;
+    if (hasItems) {
       this.list.scrollTop = this.list.scrollHeight;
       requestAnimationFrame(() => {
         if (this.list) this.list.scrollTop = this.list.scrollHeight;
