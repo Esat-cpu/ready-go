@@ -82,7 +82,7 @@ func (r *Room) sendFeedHistoryLocked(client *Client) {
 
 	items := make([]LobbyFeedItem, len(r.adminFeed))
 	copy(items, r.adminFeed)
-	err := client.SendJSON(LobbyFeedHistoryMessage{
+	err := client.ChatSendJSON(LobbyFeedHistoryMessage{
 		Type:  "lobby_feed_history",
 		Items: items,
 	})
@@ -113,7 +113,7 @@ func (r *Room) notifyConnectionLocked(event, nickname, text string) {
 		return
 	}
 
-	r.broadcastLocked(msg)
+	r.broadcastToLocked(chatSendQ, msg)
 }
 
 func (r *Room) SendChatMessage(playerID string, rawText string) bool {
@@ -161,7 +161,7 @@ func (r *Room) SendChatMessage(playerID string, rawText string) bool {
 		return false
 	}
 
-	r.broadcastLocked(msg)
+	r.broadcastToLocked(chatSendQ, msg)
 	return true
 }
 
@@ -184,18 +184,6 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 	p.Online = true
 	p.hasConnected = true
 	p.connGen++
-
-	if r.game.phase == PhaseLobby {
-		r.sendFeedHistoryLocked(client)
-	}
-
-	if !wasOnline {
-		if isReconnect {
-			r.notifyConnectionLocked("reconnect", p.Nickname, p.Nickname+" yeniden bağlandı.")
-		} else {
-			r.notifyConnectionLocked("join", p.Nickname, p.Nickname+" yarışmaya katıldı.")
-		}
-	}
 
 	switch r.game.phase {
 	case PhaseLobby:
@@ -231,7 +219,7 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 			log.Println(err)
 			break
 		}
-		r.broadcastLocked(msg)
+		r.broadcastToLocked(sendQ, msg)
 
 	case PhaseFinished:
 		msg, err := json.Marshal(NewGameFinishedMessage(r))
@@ -239,7 +227,19 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 			log.Println(err)
 			break
 		}
-		r.broadcastLocked(msg)
+		r.broadcastToLocked(sendQ, msg)
+	}
+
+	if r.game.phase == PhaseLobby {
+		r.sendFeedHistoryLocked(client)
+	}
+
+	if !wasOnline {
+		if isReconnect {
+			r.notifyConnectionLocked("reconnect", p.Nickname, p.Nickname+" yeniden bağlandı.")
+		} else {
+			r.notifyConnectionLocked("join", p.Nickname, p.Nickname+" yarışmaya katıldı.")
+		}
 	}
 
 	r.mu.Unlock()
@@ -299,7 +299,7 @@ func (r *Room) Disconnect(playerID string, client *Client) {
 					return
 				}
 
-				r.broadcastLocked(msg)
+				r.broadcastToLocked(sendQ, msg)
 
 			case PhaseFinished:
 				msg, err := json.Marshal(NewGameFinishedMessage(r))
@@ -308,7 +308,7 @@ func (r *Room) Disconnect(playerID string, client *Client) {
 					return
 				}
 
-				r.broadcastLocked(msg)
+				r.broadcastToLocked(sendQ, msg)
 			}
 		} else {
 			delete(r.players, playerID)
@@ -317,43 +317,13 @@ func (r *Room) Disconnect(playerID string, client *Client) {
 	})
 }
 
-func (r *Room) Broadcast(msg []byte) {
-	r.mu.Lock()
-
+func (r *Room) broadcastToLocked(qt QueueType, msg []byte) {
 	if r.admin != nil {
-		select {
-		case r.admin.send <- msg:
-		default:
-			defer r.admin.cancel()
-		}
+		r.admin.SendOrCancel(qt, msg)
 	}
 
 	for _, client := range r.clients {
-		select {
-		case client.send <- msg:
-		default:
-			defer client.cancel()
-		}
-	}
-
-	r.mu.Unlock()
-}
-
-func (r *Room) broadcastLocked(msg []byte) {
-	if r.admin != nil {
-		select {
-		case r.admin.send <- msg:
-		default:
-			r.admin.cancel()
-		}
-	}
-
-	for _, client := range r.clients {
-		select {
-		case client.send <- msg:
-		default:
-			client.cancel()
-		}
+		client.SendOrCancel(qt, msg)
 	}
 }
 
@@ -390,7 +360,7 @@ func (r *Room) broadcastLobbyPlayersLocked() {
 		return
 	}
 
-	r.broadcastLocked(msg)
+	r.broadcastToLocked(sendQ, msg)
 }
 
 func (r *Room) getLobbyPlayersForAdminLocked() {
@@ -400,11 +370,7 @@ func (r *Room) getLobbyPlayersForAdminLocked() {
 		return
 	}
 
-	select {
-	case r.admin.send <- msg:
-	default:
-		r.admin.cancel()
-	}
+	r.admin.SendOrCancel(sendQ, msg)
 }
 
 func (r *Room) ConnectAdmin(client *Client) {
@@ -412,8 +378,6 @@ func (r *Room) ConnectAdmin(client *Client) {
 
 	oldConn := r.admin
 	r.admin = client
-
-	r.sendFeedHistoryLocked(client)
 
 	switch r.game.phase {
 	case PhaseLobby:
@@ -449,6 +413,8 @@ func (r *Room) ConnectAdmin(client *Client) {
 			log.Println(err)
 		}
 	}
+
+	r.sendFeedHistoryLocked(client)
 
 	r.mu.Unlock()
 
@@ -519,7 +485,7 @@ func (r *Room) prepareQuestionLocked() {
 		return
 	}
 
-	r.broadcastLocked(msg)
+	r.broadcastToLocked(sendQ, msg)
 
 	gen := r.game.readyGen
 	r.game.readyTimer = time.AfterFunc(time.Until(r.game.readyDeadline), func() {
@@ -561,7 +527,7 @@ func (r *Room) startQuestionLocked() {
 
 	r.game.readyDeadline = time.Time{}
 	r.game.phase = PhaseQuestion
-	r.broadcastLocked(msg)
+	r.broadcastToLocked(sendQ, msg)
 
 	gen := r.game.questionGen
 	r.game.questionTimer = time.AfterFunc(time.Until(r.game.questionDeadline), func() {
@@ -700,7 +666,7 @@ func (r *Room) ShowLeaderBoard(client *Client) bool {
 		return false
 	}
 
-	r.broadcastLocked(msg)
+	r.broadcastToLocked(sendQ, msg)
 	r.game.phase = PhaseLeaderboard
 	return true
 }
@@ -740,7 +706,7 @@ func (r *Room) finishGameLocked() {
 		return
 	}
 
-	r.broadcastLocked(msg)
+	r.broadcastToLocked(sendQ, msg)
 }
 
 func (r *Room) ResetGame(client *Client) bool {
