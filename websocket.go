@@ -93,6 +93,9 @@ func (c *Client) SendOrCancel(to QueueType, msg []byte) {
 	select {
 	case ch <- msg:
 	default:
+		if to == chatSendQ {
+			return
+		}
 		c.cancel()
 	}
 }
