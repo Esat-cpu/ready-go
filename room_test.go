@@ -285,37 +285,37 @@ func TestConnectionNotificationsForAdminAndPlayers(t *testing.T) {
 	}
 	drain(t, c1Refreshed)
 
-	// Simulate genuine disconnect (> 2 seconds) for p2, then reconnect during a game.
+	// Genuine disconnect (> 2 seconds) and reconnect during a game:
+	// connection notifications are lobby-only, so nothing is sent or recorded.
 	r.mu.Lock()
 	r.game.phase = PhaseQuestion
 	r.game.quiz = testQuiz(1)
 	r.game.currQuestNumber = 0
 	r.game.questionDeadline = time.Now().Add(10 * time.Second)
+	feedLenBefore := len(r.lobbyFeed)
 	r.mu.Unlock()
 
 	r.Disconnect(p2.ID, c2)
 	time.Sleep(2150 * time.Millisecond)
 
-	leaveMsg := lastOfType(t, drain(t, admin), "lobby_notification")
-	if leaveMsg["event"] != "leave" || leaveMsg["text"] != "Mehmet yarışmadan ayrıldı." {
-		t.Errorf("unexpected leave notification on admin: %v", leaveMsg)
-	}
-	p1LeaveMsg := lastOfType(t, drain(t, c1Refreshed), "lobby_notification")
-	if p1LeaveMsg["event"] != "leave" || p1LeaveMsg["text"] != "Mehmet yarışmadan ayrıldı." {
-		t.Errorf("unexpected leave notification on player 1: %v", p1LeaveMsg)
-	}
-
 	c2Rejoined := newTestClient()
 	if !r.Connect(p2.ID, c2Rejoined) {
 		t.Fatal("reconnect p2 failed")
 	}
-	reconnMsg := lastOfType(t, drain(t, admin), "lobby_notification")
-	if reconnMsg["event"] != "reconnect" || reconnMsg["text"] != "Mehmet yeniden bağlandı." {
-		t.Errorf("unexpected reconnect notification on admin: %v", reconnMsg)
+
+	for name, c := range map[string]*Client{"admin": admin, "player 1": c1Refreshed} {
+		for _, m := range drain(t, c) {
+			if m["type"] == "lobby_notification" {
+				t.Errorf("unexpected notification on %s during a game: %v", name, m)
+			}
+		}
 	}
-	p1ReconnMsg := lastOfType(t, drain(t, c1Refreshed), "lobby_notification")
-	if p1ReconnMsg["event"] != "reconnect" || p1ReconnMsg["text"] != "Mehmet yeniden bağlandı." {
-		t.Errorf("unexpected reconnect notification on player 1: %v", p1ReconnMsg)
+
+	r.mu.Lock()
+	feedLenAfter := len(r.lobbyFeed)
+	r.mu.Unlock()
+	if feedLenAfter != feedLenBefore {
+		t.Errorf("lobbyFeed changed during a game: %d -> %d items", feedLenBefore, feedLenAfter)
 	}
 }
 

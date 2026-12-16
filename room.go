@@ -96,6 +96,10 @@ func (r *Room) sendFeedHistoryLocked(client *Client) {
 }
 
 func (r *Room) notifyConnectionLocked(event, nickname, text string) {
+	if r.game.phase != PhaseLobby {
+		return
+	}
+
 	ts := time.Now().Format("15:04:05")
 	r.recordLobbyFeedLocked(LobbyFeedItem{
 		Kind:      "system",
@@ -184,9 +188,7 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 	r.clients[playerID] = client
 
 	wasOnline := p.Online
-	isReconnect := p.hasConnected
 	p.Online = true
-	p.hasConnected = true
 	p.connGen++
 
 	switch r.game.phase {
@@ -239,11 +241,7 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 	}
 
 	if !wasOnline {
-		if isReconnect {
-			r.notifyConnectionLocked("reconnect", p.Nickname, p.Nickname+" yeniden bağlandı.")
-		} else {
-			r.notifyConnectionLocked("join", p.Nickname, p.Nickname+" yarışmaya katıldı.")
-		}
+		r.notifyConnectionLocked("join", p.Nickname, p.Nickname+" yarışmaya katıldı.")
 	}
 
 	r.mu.Unlock()

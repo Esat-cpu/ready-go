@@ -139,10 +139,10 @@ h3 { font-size: 1.05rem; }
 .feed-badge { display: inline-flex; align-items: center; padding: .1rem .5rem; border-radius: 4px; font-size: .8rem; font-weight: 750; letter-spacing: .01em; flex: 0 0 auto; }
 .feed-text { overflow-wrap: anywhere; }
 
-/* System notifications: green for join/reconnect, red for leave */
-.feed-system-join, .feed-system-reconnect { border-left-color: var(--good); background: var(--correct-fill, rgb(136 222 180 / .08)); }
-.feed-system-join .feed-badge, .feed-system-reconnect .feed-badge { background: rgb(136 222 180 / .18); color: var(--good); }
-.feed-system-join .feed-text, .feed-system-reconnect .feed-text { color: var(--good); font-weight: 600; }
+/* System notifications: green for join, red for leave */
+.feed-system-join { border-left-color: var(--good); background: var(--correct-fill, rgb(136 222 180 / .08)); }
+.feed-system-join .feed-badge { background: rgb(136 222 180 / .18); color: var(--good); }
+.feed-system-join .feed-text { color: var(--good); font-weight: 600; }
 
 .feed-system-leave { border-left-color: var(--error); background: var(--wrong-fill, rgb(255 171 161 / .08)); }
 .feed-system-leave .feed-badge { background: rgb(255 171 161 / .18); color: var(--error); }
