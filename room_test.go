@@ -344,31 +344,29 @@ func TestLobbyChatAndHistoryLimit(t *testing.T) {
 		t.Errorf("unexpected lobby_chat on player: %v", playerChat)
 	}
 
-	tr.room.mu.Lock()
-	initialFeedLen := len(tr.room.lobbyFeed)
-	tr.room.mu.Unlock()
-
-	// Send 35 messages to verify lobbyFeed retains all items in chronological order without a 30-item cap.
-	for i := range 35 {
+	// Send more than maxFeedItems messages: lobbyFeed must keep only the
+	// newest maxFeedItems items, in chronological order.
+	const sent = maxFeedItems + 10
+	tr.drainAll(t)
+	for i := range sent {
 		tr.room.SendChatMessage("p2", fmt.Sprintf("Mesaj %d", i))
 	}
 	tr.drainAll(t)
 
 	tr.room.mu.Lock()
 	feedLen := len(tr.room.lobbyFeed)
-	firstSentText := tr.room.lobbyFeed[initialFeedLen].Text
+	oldestText := tr.room.lobbyFeed[0].Text
 	newestText := tr.room.lobbyFeed[feedLen-1].Text
 	tr.room.mu.Unlock()
 
-	expectedLen := initialFeedLen + 35
-	if feedLen != expectedLen {
-		t.Errorf("expected lobbyFeed length %d, got %d", expectedLen, feedLen)
+	if feedLen != maxFeedItems {
+		t.Errorf("expected lobbyFeed length %d, got %d", maxFeedItems, feedLen)
 	}
-	if firstSentText != "Mesaj 0" {
-		t.Errorf("expected oldest sent feed item 'Mesaj 0', got %q", firstSentText)
+	if want := fmt.Sprintf("Mesaj %d", sent-maxFeedItems); oldestText != want {
+		t.Errorf("expected oldest feed item %q, got %q", want, oldestText)
 	}
-	if newestText != "Mesaj 34" {
-		t.Errorf("expected newest feed item 'Mesaj 34', got %q", newestText)
+	if want := fmt.Sprintf("Mesaj %d", sent-1); newestText != want {
+		t.Errorf("expected newest feed item %q, got %q", want, newestText)
 	}
 
 	// Chat outside lobby must be rejected.
