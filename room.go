@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	maxChatMessageRunes = 200
-	maxFeedItems        = 50
+	maxChatMessageRunes  = 200
+	maxFeedItems         = 50
+	lobbyPlayersThrottle = 250 * time.Millisecond
 )
 
 type Room struct {
@@ -21,6 +22,9 @@ type Room struct {
 	admin     *Client
 	lobbyFeed []LobbyFeedItem
 	mu        sync.Mutex
+
+	sendWindow bool
+	sendDirty  bool
 
 	game Game
 }
@@ -355,7 +359,7 @@ func (r *Room) msgLobbyPlayersLocked() ([]byte, error) {
 	return json.Marshal(l)
 }
 
-func (r *Room) broadcastLobbyPlayersLocked() {
+func (r *Room) sendLobbyPlayersNowLocked() {
 	msg, err := r.msgLobbyPlayersLocked()
 	if err != nil {
 		log.Println(err)
@@ -363,6 +367,37 @@ func (r *Room) broadcastLobbyPlayersLocked() {
 	}
 
 	r.broadcastToLocked(sendQ, msg)
+}
+
+// broadcastLobbyPlayersLocked sends the lobby player list with a leading +
+// trailing throttle: the first change goes out immediately, later changes
+// within the window are coalesced into one send when the window ends.
+func (r *Room) broadcastLobbyPlayersLocked() {
+	if r.sendWindow {
+		r.sendDirty = true
+		return
+	}
+
+	r.sendLobbyPlayersNowLocked()
+	r.sendWindow = true
+	time.AfterFunc(lobbyPlayersThrottle, r.lobbyPlayersWindowEnd)
+}
+
+// lobbyPlayersWindowEnd closes the throttle window, or sends the pending
+// list and keeps the window open for another period.
+func (r *Room) lobbyPlayersWindowEnd() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if !r.sendDirty || r.game.phase != PhaseLobby {
+		r.sendWindow = false
+		r.sendDirty = false
+		return
+	}
+
+	r.sendDirty = false
+	r.sendLobbyPlayersNowLocked()
+	time.AfterFunc(lobbyPlayersThrottle, r.lobbyPlayersWindowEnd)
 }
 
 func (r *Room) getLobbyPlayersForAdminLocked() {
