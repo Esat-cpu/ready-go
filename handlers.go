@@ -7,7 +7,10 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 )
+
+const sessionCookieMaxAge = int(8 * time.Hour / time.Second)
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -78,6 +81,7 @@ func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		MaxAge:   sessionCookieMaxAge,
 	})
 
 	err = a.Room.Join(p)
@@ -118,6 +122,7 @@ func (a *App) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 			Path:     "/admin",
 			HttpOnly: true,
 			SameSite: http.SameSiteStrictMode,
+			MaxAge:   sessionCookieMaxAge,
 		})
 		w.WriteHeader(http.StatusNoContent)
 	} else {
