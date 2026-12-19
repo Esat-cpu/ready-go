@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -220,103 +221,105 @@ func TestNetworkAddressValidationAndEndpoints(t *testing.T) {
 }
 
 func TestConnectionNotificationsForAdminAndPlayers(t *testing.T) {
-	r := NewRoom("test")
-	admin := newTestClient()
-	r.ConnectAdmin(admin)
-	drain(t, admin)
+	synctest.Test(t, func(t *testing.T) {
+		r := NewRoom("test")
+		admin := newTestClient()
+		r.ConnectAdmin(admin)
+		drain(t, admin)
 
-	p1 := NewPlayer("Ahmet")
-	p2 := NewPlayer("Mehmet")
-	if err := r.Join(p1); err != nil {
-		t.Fatalf("join p1: %v", err)
-	}
-	if err := r.Join(p2); err != nil {
-		t.Fatalf("join p2: %v", err)
-	}
-
-	c1 := newTestClient()
-	c2 := newTestClient()
-	if !r.Connect(p1.ID, c1) {
-		t.Fatal("connect p1 failed")
-	}
-	if !r.Connect(p2.ID, c2) {
-		t.Fatal("connect p2 failed")
-	}
-
-	adminMsgs := drain(t, admin)
-	var notifTexts []string
-	for _, m := range adminMsgs {
-		if m["type"] == "lobby_notification" {
-			notifTexts = append(notifTexts, m["text"].(string))
+		p1 := NewPlayer("Ahmet")
+		p2 := NewPlayer("Mehmet")
+		if err := r.Join(p1); err != nil {
+			t.Fatalf("join p1: %v", err)
 		}
-	}
-	if len(notifTexts) != 2 {
-		t.Fatalf("expected 2 join notifications for admin, got %d: %v", len(notifTexts), notifTexts)
-	}
-	if notifTexts[0] != "Ahmet yarışmaya katıldı." || notifTexts[1] != "Mehmet yarışmaya katıldı." {
-		t.Errorf("unexpected join notification texts: %v", notifTexts)
-	}
-
-	// Regular players must ALSO receive lobby_notification system messages.
-	var p1NotifTexts []string
-	for _, m := range drain(t, c1) {
-		if m["type"] == "lobby_notification" {
-			p1NotifTexts = append(p1NotifTexts, m["text"].(string))
+		if err := r.Join(p2); err != nil {
+			t.Fatalf("join p2: %v", err)
 		}
-	}
-	if len(p1NotifTexts) != 2 {
-		t.Fatalf("expected 2 join notifications for player 1, got %d: %v", len(p1NotifTexts), p1NotifTexts)
-	}
-	if p1NotifTexts[0] != "Ahmet yarışmaya katıldı." || p1NotifTexts[1] != "Mehmet yarışmaya katıldı." {
-		t.Errorf("unexpected player 1 join notification texts: %v", p1NotifTexts)
-	}
-	drain(t, c2)
 
-	// Simulate page refresh for p1 within the 2-second grace window: no leave/reconnect should fire.
-	r.Disconnect(p1.ID, c1)
-	c1Refreshed := newTestClient()
-	if !r.Connect(p1.ID, c1Refreshed) {
-		t.Fatal("reconnect p1 after refresh failed")
-	}
-	for _, m := range drain(t, admin) {
-		if m["type"] == "lobby_notification" {
-			t.Fatalf("unexpected notification on quick page refresh: %v", m)
+		c1 := newTestClient()
+		c2 := newTestClient()
+		if !r.Connect(p1.ID, c1) {
+			t.Fatal("connect p1 failed")
 		}
-	}
-	drain(t, c1Refreshed)
+		if !r.Connect(p2.ID, c2) {
+			t.Fatal("connect p2 failed")
+		}
 
-	// Genuine disconnect (> 2 seconds) and reconnect during a game:
-	// connection notifications are lobby-only, so nothing is sent or recorded.
-	r.mu.Lock()
-	r.game.phase = PhaseQuestion
-	r.game.quiz = testQuiz(1)
-	r.game.currQuestNumber = 0
-	r.game.questionDeadline = time.Now().Add(10 * time.Second)
-	feedLenBefore := len(r.lobbyFeed)
-	r.mu.Unlock()
-
-	r.Disconnect(p2.ID, c2)
-	time.Sleep(2150 * time.Millisecond)
-
-	c2Rejoined := newTestClient()
-	if !r.Connect(p2.ID, c2Rejoined) {
-		t.Fatal("reconnect p2 failed")
-	}
-
-	for name, c := range map[string]*Client{"admin": admin, "player 1": c1Refreshed} {
-		for _, m := range drain(t, c) {
+		adminMsgs := drain(t, admin)
+		var notifTexts []string
+		for _, m := range adminMsgs {
 			if m["type"] == "lobby_notification" {
-				t.Errorf("unexpected notification on %s during a game: %v", name, m)
+				notifTexts = append(notifTexts, m["text"].(string))
 			}
 		}
-	}
+		if len(notifTexts) != 2 {
+			t.Fatalf("expected 2 join notifications for admin, got %d: %v", len(notifTexts), notifTexts)
+		}
+		if notifTexts[0] != "Ahmet yarışmaya katıldı." || notifTexts[1] != "Mehmet yarışmaya katıldı." {
+			t.Errorf("unexpected join notification texts: %v", notifTexts)
+		}
 
-	r.mu.Lock()
-	feedLenAfter := len(r.lobbyFeed)
-	r.mu.Unlock()
-	if feedLenAfter != feedLenBefore {
-		t.Errorf("lobbyFeed changed during a game: %d -> %d items", feedLenBefore, feedLenAfter)
-	}
+		// Regular players must ALSO receive lobby_notification system messages.
+		var p1NotifTexts []string
+		for _, m := range drain(t, c1) {
+			if m["type"] == "lobby_notification" {
+				p1NotifTexts = append(p1NotifTexts, m["text"].(string))
+			}
+		}
+		if len(p1NotifTexts) != 2 {
+			t.Fatalf("expected 2 join notifications for player 1, got %d: %v", len(p1NotifTexts), p1NotifTexts)
+		}
+		if p1NotifTexts[0] != "Ahmet yarışmaya katıldı." || p1NotifTexts[1] != "Mehmet yarışmaya katıldı." {
+			t.Errorf("unexpected player 1 join notification texts: %v", p1NotifTexts)
+		}
+		drain(t, c2)
+
+		// Simulate page refresh for p1 within the 2-second grace window: no leave/reconnect should fire.
+		r.Disconnect(p1.ID, c1)
+		c1Refreshed := newTestClient()
+		if !r.Connect(p1.ID, c1Refreshed) {
+			t.Fatal("reconnect p1 after refresh failed")
+		}
+		for _, m := range drain(t, admin) {
+			if m["type"] == "lobby_notification" {
+				t.Fatalf("unexpected notification on quick page refresh: %v", m)
+			}
+		}
+		drain(t, c1Refreshed)
+
+		// Genuine disconnect (> 2 seconds) and reconnect during a game:
+		// connection notifications are lobby-only, so nothing is sent or recorded.
+		r.mu.Lock()
+		r.game.phase = PhaseQuestion
+		r.game.quiz = testQuiz(1)
+		r.game.currQuestNumber = 0
+		r.game.questionDeadline = time.Now().Add(10 * time.Second)
+		feedLenBefore := len(r.lobbyFeed)
+		r.mu.Unlock()
+
+		r.Disconnect(p2.ID, c2)
+		time.Sleep(2150 * time.Millisecond)
+
+		c2Rejoined := newTestClient()
+		if !r.Connect(p2.ID, c2Rejoined) {
+			t.Fatal("reconnect p2 failed")
+		}
+
+		for name, c := range map[string]*Client{"admin": admin, "player 1": c1Refreshed} {
+			for _, m := range drain(t, c) {
+				if m["type"] == "lobby_notification" {
+					t.Errorf("unexpected notification on %s during a game: %v", name, m)
+				}
+			}
+		}
+
+		r.mu.Lock()
+		feedLenAfter := len(r.lobbyFeed)
+		r.mu.Unlock()
+		if feedLenAfter != feedLenBefore {
+			t.Errorf("lobbyFeed changed during a game: %d -> %d items", feedLenBefore, feedLenAfter)
+		}
+	})
 }
 
 func TestLobbyChatAndHistoryLimit(t *testing.T) {
@@ -377,28 +380,30 @@ func TestLobbyChatAndHistoryLimit(t *testing.T) {
 }
 
 func TestStaleReadyTimerDoesNotAdvancePastQuizEnd(t *testing.T) {
-	tr := newTestRoom(t, "p1")
-	tr.startQuestion(t, testQuiz(2))
-	tr.setPhase(PhaseLeaderboard)
+	synctest.Test(t, func(t *testing.T) {
+		tr := newTestRoom(t, "p1")
+		tr.startQuestion(t, testQuiz(2))
+		tr.setPhase(PhaseLeaderboard)
 
-	if !tr.room.Next(tr.admin) {
-		t.Fatal("expected next to enter PhaseReady")
-	}
+		if !tr.room.Next(tr.admin) {
+			t.Fatal("expected next to enter PhaseReady")
+		}
 
-	// Immediately advance to the final question and finish the game before the 2s ready timer fires.
-	tr.room.mu.Lock()
-	tr.room.game.currQuestNumber = 1
-	tr.room.game.phase = PhaseLeaderboard
-	tr.room.mu.Unlock()
+		// Immediately advance to the final question and finish the game before the 2s ready timer fires.
+		tr.room.mu.Lock()
+		tr.room.game.currQuestNumber = 1
+		tr.room.game.phase = PhaseLeaderboard
+		tr.room.mu.Unlock()
 
-	if !tr.room.Next(tr.admin) {
-		t.Fatal("expected next to finish the game")
-	}
+		if !tr.room.Next(tr.admin) {
+			t.Fatal("expected next to finish the game")
+		}
 
-	// Wait past the 2-second ready window; stale timer must not panic or change phase.
-	time.Sleep(2100 * time.Millisecond)
+		// Wait past the 2-second ready window; stale timer must not panic or change phase.
+		time.Sleep(2100 * time.Millisecond)
 
-	if got := tr.phase(); got != PhaseFinished {
-		t.Fatalf("expected phase to remain PhaseFinished, got %v", got)
-	}
+		if got := tr.phase(); got != PhaseFinished {
+			t.Fatalf("expected phase to remain PhaseFinished, got %v", got)
+		}
+	})
 }
