@@ -6,6 +6,10 @@
   A real-time multiplayer quiz game written in Go.
 </p>
 
+<p align="center">
+  <img src="assets/screenshots/admin-lobby.png" width="720" alt="Administrator lobby with the player list, lobby chat and join QR code">
+</p>
+
 ## Overview
 
 Ready, Go! is a browser-based multiplayer quiz game designed
@@ -20,13 +24,44 @@ connection management, simplicity and ease of deployment.
 - Real-time communication over WebSockets
 - Multiplayer lobby and session management
 - Local network IP detection and offline QR code join
+- Lobby chat with join and leave notifications
 - Timed questions and speed-based scoring
 - Personalised answer feedback and answer distribution
 - Live leaderboards and a final podium
-- Automatic reconnection and game state recovery
+- Automatic reconnection and game state recovery,
+  including after a browser restart during a game
 - Player presence tracking
-- Administrator-controlled game progression
+- Administrator-controlled game progression, with the
+  option to end the game early
 - Responsive interface with light and dark themes
+
+## Screenshots
+
+| Joining | Lobby chat | Question | Final results |
+|:---:|:---:|:---:|:---:|
+| <img src="assets/screenshots/player-join.png" width="180" alt="Join screen"> | <img src="assets/screenshots/player-lobby-chat.png" width="180" alt="Lobby chat"> | <img src="assets/screenshots/player-question.png" width="180" alt="Question"> | <img src="assets/screenshots/player-final-dark.png" width="180" alt="Final results in the dark theme"> |
+
+The administrator screen is designed to be shown on a projector:
+
+| Answer distribution | Final podium |
+|:---:|:---:|
+| <img src="assets/screenshots/admin-result.png" width="420" alt="Answer distribution after a question"> | <img src="assets/screenshots/admin-final.png" width="420" alt="Final podium and rankings"> |
+
+## How It Works
+
+- Each connection has a reader, a writer and a heartbeat
+  goroutine. Only the writer writes to the WebSocket.
+- Game messages and chat messages use separate send queues.
+  The writer always empties the game queue first, so chat
+  traffic cannot delay questions or results.
+- If a player's game queue fills up, the connection is closed
+  and the player reconnects to the current game state.
+  If the chat queue fills up, chat messages are dropped
+  instead, so heavy chat never disconnects a player.
+- Lobby player list updates are throttled, so many players
+  joining at once produce a few updates instead of one per
+  player.
+- Lobby chat history is limited to the last 50 messages.
 
 ## Technologies
 
@@ -53,7 +88,23 @@ go run .
 The player join URL (using the detected local IPv4 address)
 and the administrator access code are printed to the terminal
 when the server starts. To override the detected IP address,
-pass the `-ip` flag (for example, `go run . -ip 192.168.1.10`).
+pass the `-ip` flag (for example, `go run . -ip 192.168.1.10`)
+or set the `QUIZ_IP` environment variable.
+
+The server listens on port 8080 by default. To use another port,
+pass the `-addr` flag (for example, `go run . -addr :9090`) or set
+the `PORT` environment variable.
+
+### Building a Binary
+
+```sh
+go build
+```
+
+The frontend files are embedded into the binary, so the resulting
+executable runs on its own without the `web` directory. Changes to
+files under `web` take effect only after rebuilding (`go run .`
+rebuilds on every start).
 
 ### Accessing the Game
 
@@ -68,5 +119,17 @@ and the local network join URL. Players on the same local
 network can join immediately by scanning the QR code with
 their device or opening the join URL in a browser.
 
+Closing and reopening the browser during a game returns to the
+current game. In the lobby, a player who leaves needs to join
+again.
+
 An internet connection is not required once the
 dependencies have been downloaded.
+
+## Running Tests
+
+From the project directory, run:
+
+```sh
+go test ./...
+```
