@@ -508,11 +508,6 @@ func (r *Room) prepareQuestionLocked() {
 	r.game.phase = PhaseReady
 	r.game.readyGen++
 
-	if r.game.readyTimer != nil {
-		r.game.readyTimer.Stop()
-		r.game.readyTimer = nil
-	}
-
 	r.game.readyDeadline = now.Add(2 * time.Second)
 	rmsg := NewReadyMessage(&r.game)
 
@@ -525,7 +520,7 @@ func (r *Room) prepareQuestionLocked() {
 	r.broadcastToLocked(sendQ, msg)
 
 	gen := r.game.readyGen
-	r.game.readyTimer = time.AfterFunc(time.Until(r.game.readyDeadline), func() {
+	time.AfterFunc(time.Until(r.game.readyDeadline), func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 
@@ -538,11 +533,6 @@ func (r *Room) prepareQuestionLocked() {
 }
 
 func (r *Room) startQuestionLocked() {
-	if r.game.readyTimer != nil {
-		r.game.readyTimer.Stop()
-		r.game.readyTimer = nil
-	}
-
 	r.game.currQuestNumber++
 	r.game.questionGen++
 	r.game.answers = make(map[string]Answer, len(r.players))
@@ -726,10 +716,6 @@ func (r *Room) Next(client *Client) bool {
 }
 
 func (r *Room) finishGameLocked() {
-	if r.game.readyTimer != nil {
-		r.game.readyTimer.Stop()
-		r.game.readyTimer = nil
-	}
 	if r.game.questionTimer != nil {
 		r.game.questionTimer.Stop()
 		r.game.questionTimer = nil
@@ -754,9 +740,6 @@ func (r *Room) ResetGame(client *Client) bool {
 		return false
 	}
 
-	if r.game.readyTimer != nil {
-		r.game.readyTimer.Stop()
-	}
 	if r.game.questionTimer != nil {
 		r.game.questionTimer.Stop()
 	}
