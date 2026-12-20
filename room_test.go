@@ -15,8 +15,10 @@ import (
 func TestEarlyQuestionFinishWhenAllPlayersAnswer(t *testing.T) {
 	r := NewRoom("test")
 
-	p1 := &Player{ID: "p1", Nickname: "Ali", Online: true}
-	p2 := &Player{ID: "p2", Nickname: "Ayse", Online: true}
+	p1 := testPlayer("p1", "Ali")
+	p1.Online = true
+	p2 := testPlayer("p2", "Ayse")
+	p2.Online = true
 
 	if err := r.Join(p1); err != nil {
 		t.Fatalf("join p1 failed: %v", err)
@@ -97,8 +99,10 @@ func TestEarlyQuestionFinishWhenAllPlayersAnswer(t *testing.T) {
 func TestOfflinePlayerIncludedInTotalCount(t *testing.T) {
 	r := NewRoom("test")
 
-	p1 := &Player{ID: "p1", Nickname: "Ali", Online: true}
-	p2 := &Player{ID: "p2", Nickname: "Veli", Online: false}
+	p1 := testPlayer("p1", "Ali")
+	p1.Online = true
+	p2 := testPlayer("p2", "Veli")
+	p2.Online = false
 
 	r.players[p1.ID] = p1
 	r.players[p2.ID] = p2
@@ -168,6 +172,7 @@ func TestNetworkAddressValidationAndEndpoints(t *testing.T) {
 		adminSession: "admin-token",
 		port:         8080,
 		configuredIP: "192.168.1.10",
+		loginLimits:  map[string]*TokenBucket{},
 	}
 
 	// Unauthorized access must fail

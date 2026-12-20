@@ -13,31 +13,16 @@ type Player struct {
 	Online   bool
 	connGen  uint64
 
-	chatToken       uint
-	chatTokenUpdate time.Time
+	tokenBucket TokenBucket
 }
 
 func NewPlayer(nickname string) *Player {
 	return &Player{
 		ID:       randHex(playerIDBytes),
 		Nickname: nickname,
+		tokenBucket: TokenBucket{
+			maxTokens: maxPlayerChatTokens,
+			interval:  time.Second,
+		},
 	}
-}
-
-func (p *Player) rateLimitCheck() bool {
-	gained := uint(time.Since(p.chatTokenUpdate).Seconds())
-	p.chatTokenUpdate = p.chatTokenUpdate.Add(time.Duration(gained) * time.Second)
-	p.chatToken += gained
-
-	if p.chatToken > maxPlayerChatTokens {
-		p.chatToken = maxPlayerChatTokens
-		p.chatTokenUpdate = time.Now()
-	}
-
-	if p.chatToken == 0 {
-		return false
-	}
-
-	p.chatToken--
-	return true
 }

@@ -149,7 +149,7 @@ func (r *Room) SendChatMessage(playerID string, rawText string) bool {
 		return false
 	}
 
-	if !p.rateLimitCheck() {
+	if !p.tokenBucket.rateLimitCheck() {
 		if c, ok := r.clients[p.ID]; ok {
 			c.ChatSendJSON(ChatRejectMessage{Type: "chat_reject"})
 		}

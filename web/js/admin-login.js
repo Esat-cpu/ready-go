@@ -36,6 +36,8 @@ form.addEventListener("submit", async (event) => {
       errorMessage.textContent = "Giriş kodu yanlış. Kodu kontrol edip tekrar dene.";
       codeInput.setAttribute("aria-invalid", "true");
       codeInput.select();
+    } else if (response.status === 429) {
+      errorMessage.textContent = "Çok fazla deneme yaptın, biraz bekle.";
     } else if (response.status === 400) {
       errorMessage.textContent = "Sunucu giriş isteğini okuyamadı. Sayfayı yenileyip tekrar dene.";
     } else {

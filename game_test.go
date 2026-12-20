@@ -68,13 +68,20 @@ type testRoom struct {
 	clients map[string]*Client
 }
 
+// testPlayer creates a player via NewPlayer with a fixed ID for predictable tests.
+func testPlayer(id, nickname string) *Player {
+	p := NewPlayer(nickname)
+	p.ID = id
+	return p
+}
+
 // newTestRoom creates a room with the admin and the given players connected.
 func newTestRoom(t *testing.T, playerIDs ...string) *testRoom {
 	t.Helper()
 	tr := &testRoom{room: NewRoom("test"), admin: newTestClient(), clients: map[string]*Client{}}
 	tr.room.ConnectAdmin(tr.admin)
 	for _, id := range playerIDs {
-		if err := tr.room.Join(&Player{ID: id, Nickname: id}); err != nil {
+		if err := tr.room.Join(testPlayer(id, id)); err != nil {
 			t.Fatalf("join %s: %v", id, err)
 		}
 		c := newTestClient()
@@ -203,7 +210,7 @@ func TestStartGame(t *testing.T) {
 	}
 
 	// A player who joined via HTTP but never connected over WebSocket must be removed.
-	if err := tr.room.Join(&Player{ID: "ghost", Nickname: "ghost"}); err != nil {
+	if err := tr.room.Join(testPlayer("ghost", "ghost")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -225,7 +232,7 @@ func TestStartGame(t *testing.T) {
 
 func TestStartGameWithoutOnlinePlayers(t *testing.T) {
 	tr := newTestRoom(t)
-	if err := tr.room.Join(&Player{ID: "ghost", Nickname: "ghost"}); err != nil {
+	if err := tr.room.Join(testPlayer("ghost", "ghost")); err != nil {
 		t.Fatal(err)
 	}
 	if tr.room.StartGame(tr.admin, testQuiz(1)) {
@@ -331,10 +338,10 @@ func TestJoinAfterGameStarted(t *testing.T) {
 	tr := newTestRoom(t, "p1")
 	tr.startQuestion(t, testQuiz(1))
 
-	if err := tr.room.Join(&Player{ID: "late", Nickname: "late"}); err != ErrGameStarted {
+	if err := tr.room.Join(testPlayer("late", "late")); err != ErrGameStarted {
 		t.Errorf("expected ErrGameStarted for a new player, got %v", err)
 	}
-	if err := tr.room.Join(&Player{ID: "p1", Nickname: "p1"}); err != nil {
+	if err := tr.room.Join(testPlayer("p1", "p1")); err != nil {
 		t.Errorf("an existing player should be able to rejoin, got %v", err)
 	}
 }

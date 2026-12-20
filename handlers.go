@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"strings"
 	"time"
 )
 
 const sessionCookieMaxAge = int(8 * time.Hour / time.Second)
+const maxLoginTokens = 3
+const loginInterval = 10 * time.Second
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -105,11 +108,36 @@ func (a *App) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		http.Error(w, "SplitHostPort hatası", http.StatusInternalServerError)
+		return
+	}
+
+	a.loginLimitsMu.Lock()
+
+	bucket, ok := a.loginLimits[ip]
+	if !ok {
+		bucket = &TokenBucket{
+			maxTokens: maxLoginTokens,
+			interval:  loginInterval,
+		}
+		a.loginLimits[ip] = bucket
+	}
+
+	if !bucket.rateLimitCheck() {
+		a.loginLimitsMu.Unlock()
+		http.Error(w, "Çok fazla deneme", http.StatusTooManyRequests)
+		return
+	}
+
+	a.loginLimitsMu.Unlock()
+
 	var body struct {
 		Code string `json:"code"`
 	}
 
-	err := json.NewDecoder(r.Body).Decode(&body)
+	err = json.NewDecoder(r.Body).Decode(&body)
 	if err != nil {
 		http.Error(w, "Geçersiz JSON", http.StatusBadRequest)
 		return

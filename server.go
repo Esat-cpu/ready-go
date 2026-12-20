@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed web
@@ -32,6 +33,9 @@ type App struct {
 
 	port         int
 	configuredIP string
+
+	loginLimits   map[string]*TokenBucket
+	loginLimitsMu sync.Mutex
 }
 
 func (a *App) GetQuiz(id int) (*Quiz, bool) {
@@ -42,6 +46,17 @@ func (a *App) GetQuiz(id int) (*Quiz, bool) {
 	}
 
 	return nil, false
+}
+
+func (a *App) ClearLoginLimits() {
+	a.loginLimitsMu.Lock()
+	defer a.loginLimitsMu.Unlock()
+
+	for ip, bucket := range a.loginLimits {
+		if uint(time.Since(bucket.tokenUpdate)/bucket.interval) >= bucket.maxTokens {
+			delete(a.loginLimits, ip)
+		}
+	}
 }
 
 func parseServerConfig(args []string) (addr string, port int, configuredIP string) {
@@ -104,7 +119,18 @@ func HTTPServer() {
 		quizzes:      defaultQuizzes(),
 		port:         port,
 		configuredIP: configuredIP,
+		loginLimits:  make(map[string]*TokenBucket),
 	}
+
+	// A ticker for cleaning the login limit map
+	clearLoginLimit := time.NewTicker(maxLoginTokens * loginInterval)
+	defer clearLoginLimit.Stop()
+
+	go func() {
+		for range clearLoginLimit.C {
+			app.ClearLoginLimits()
+		}
+	}()
 
 	tmpl, err := template.ParseFS(webFS, "web/player.html")
 	if err != nil {

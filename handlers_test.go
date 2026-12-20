@@ -11,6 +11,7 @@ func TestAdminLogin(t *testing.T) {
 	app := &App{
 		adminCode:    "abcd1234",
 		adminSession: "test-session-token",
+		loginLimits:  map[string]*TokenBucket{},
 	}
 
 	tests := []struct {
@@ -65,6 +66,9 @@ func TestAdminLogin(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Each case comes from the same IP; reset so the login limit does not interfere.
+			app.loginLimits = map[string]*TokenBucket{}
+
 			req := httptest.NewRequest(
 				http.MethodPost,
 				"/admin/login",
