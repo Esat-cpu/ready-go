@@ -8,6 +8,12 @@ function formatCurrentTime() {
 // Keep in sync with maxFeedItems in room.go.
 const MAX_FEED_ITEMS = 50;
 
+// Empty-state texts for the filtered tabs. "all" keeps the texts in the HTML.
+const EMPTY_TEXTS = {
+  chat: ["Henüz sohbet mesajı yok", "Lobi mesajları burada görünecek."],
+  system: ["Henüz bildirim yok", "Oyuncu bağlantı bildirimleri burada görünecek."],
+};
+
 export class LobbyChat {
   constructor(isAdmin, currentPlayerId, send) {
     this.isAdmin = isAdmin;
@@ -18,6 +24,9 @@ export class LobbyChat {
 
     this.list = document.getElementById("lobby-feed-list");
     this.empty = document.getElementById("lobby-chat-empty");
+    this.emptyTitle = this.empty?.querySelector("h3");
+    this.emptyText = this.empty?.querySelector("p");
+    this.defaultEmptyTexts = [this.emptyTitle?.textContent, this.emptyText?.textContent];
     this.filterButtons = document.querySelectorAll(".chat-filter-btn");
     this.form = document.getElementById("player-chat-form");
     this.input = document.getElementById("player-chat-input");
@@ -29,6 +38,7 @@ export class LobbyChat {
         for (const btn of this.filterButtons) {
           btn.setAttribute("aria-pressed", String(btn === button));
         }
+        this.updateEmptyTexts();
         this.render();
       });
     }
@@ -158,6 +168,12 @@ export class LobbyChat {
 
     this.list.replaceChildren(fragment);
     this.updateVisibility();
+  }
+
+  updateEmptyTexts() {
+    const [title, text] = EMPTY_TEXTS[this.filter] || this.defaultEmptyTexts;
+    if (this.emptyTitle) this.emptyTitle.textContent = title;
+    if (this.emptyText) this.emptyText.textContent = text;
   }
 
   updateVisibility() {
