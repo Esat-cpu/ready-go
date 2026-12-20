@@ -55,7 +55,6 @@ type LobbyChatBroadcast struct {
 type LobbyNotificationMessage struct {
 	Signal           // "lobby_notification"
 	Event     string `json:"event"`
-	Nickname  string `json:"nickname"`
 	Text      string `json:"text"`
 	Timestamp string `json:"timestamp"`
 }
@@ -64,7 +63,7 @@ type LobbyFeedItem struct {
 	Kind      string `json:"kind"`
 	Event     string `json:"event,omitempty"`
 	PlayerID  string `json:"player_id,omitempty"`
-	Nickname  string `json:"nickname"`
+	Nickname  string `json:"nickname,omitempty"`
 	Text      string `json:"text"`
 	Timestamp string `json:"timestamp"`
 }

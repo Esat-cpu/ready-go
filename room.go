@@ -99,16 +99,15 @@ func (r *Room) sendFeedHistoryLocked(client *Client) {
 	}
 }
 
-func (r *Room) notifyConnectionLocked(event, nickname, text string) {
+func (r *Room) notifyLobbyLocked(event, text string) {
 	if r.game.phase != PhaseLobby {
 		return
 	}
 
-	ts := time.Now().Format("15:04:05")
+	ts := time.Now().Format(time.TimeOnly)
 	r.recordLobbyFeedLocked(LobbyFeedItem{
 		Kind:      "system",
 		Event:     event,
-		Nickname:  nickname,
 		Text:      text,
 		Timestamp: ts,
 	})
@@ -116,7 +115,6 @@ func (r *Room) notifyConnectionLocked(event, nickname, text string) {
 	msg, err := json.Marshal(LobbyNotificationMessage{
 		Type:      "lobby_notification",
 		Event:     event,
-		Nickname:  nickname,
 		Text:      text,
 		Timestamp: ts,
 	})
@@ -126,6 +124,10 @@ func (r *Room) notifyConnectionLocked(event, nickname, text string) {
 	}
 
 	r.broadcastToLocked(chatSendQ, msg)
+}
+
+func (r *Room) notifyGameEndedLocked() {
+	r.notifyLobbyLocked("game_ended", "Son yarışma sonlandı, kazananlara tebrikler.")
 }
 
 func (r *Room) SendChatMessage(playerID string, rawText string) bool {
@@ -151,7 +153,7 @@ func (r *Room) SendChatMessage(playerID string, rawText string) bool {
 		text = string(runes[:maxChatMessageRunes])
 	}
 
-	ts := time.Now().Format("15:04:05")
+	ts := time.Now().Format(time.TimeOnly)
 
 	r.recordLobbyFeedLocked(LobbyFeedItem{
 		Kind:      "chat",
@@ -245,7 +247,7 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 	}
 
 	if !wasOnline {
-		r.notifyConnectionLocked("join", p.Nickname, p.Nickname+" yarışmaya katıldı.")
+		r.notifyLobbyLocked("join", p.Nickname+" yarışmaya katıldı.")
 	}
 
 	r.mu.Unlock()
@@ -292,7 +294,7 @@ func (r *Room) Disconnect(playerID string, client *Client) {
 		}
 
 		log.Printf("Player disconnected: Nickname: [%s]\n", p.Nickname)
-		r.notifyConnectionLocked("leave", p.Nickname, p.Nickname+" yarışmadan ayrıldı.")
+		r.notifyLobbyLocked("leave", p.Nickname+" yarışmadan ayrıldı.")
 
 		if r.game.phase != PhaseLobby {
 			p.Online = false
@@ -744,6 +746,7 @@ func (r *Room) ResetGame(client *Client) bool {
 		r.game.questionTimer.Stop()
 	}
 
+	// This sets game phase to PhaseLobby
 	r.game = Game{currQuestNumber: -1}
 	r.removeOfflinesLocked()
 
@@ -752,6 +755,7 @@ func (r *Room) ResetGame(client *Client) bool {
 	}
 
 	r.broadcastLobbyPlayersLocked()
+	r.notifyGameEndedLocked()
 
 	return true
 }

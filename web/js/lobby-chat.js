@@ -73,11 +73,10 @@ export class LobbyChat {
 
   addSystemNotification(message) {
     if (!message || typeof message.text !== "string") return;
-    const event = ["join", "leave"].includes(message.event) ? message.event : "join";
+    const event = ["join", "leave", "game_ended"].includes(message.event) ? message.event : "join";
     this.appendItem({
       kind: "system",
       event,
-      nickname: typeof message.nickname === "string" ? message.nickname : "",
       text: message.text,
       timestamp: typeof message.timestamp === "string" && message.timestamp ? message.timestamp : formatCurrentTime(),
     });
