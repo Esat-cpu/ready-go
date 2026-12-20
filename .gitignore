@@ -1,3 +1,6 @@
 # binary
 /ready-go
 /ready-go.exe
+
+# distribution dir
+dist/
