@@ -131,6 +131,16 @@ func (r *Room) notifyGameEndedLocked() {
 }
 
 func (r *Room) SendChatMessage(playerID string, rawText string) bool {
+	text := strings.TrimSpace(rawText)
+	if text == "" {
+		return false
+	}
+
+	runes := []rune(text)
+	if len(runes) > maxChatMessageRunes {
+		text = string(runes[:maxChatMessageRunes])
+	}
+
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -143,18 +153,7 @@ func (r *Room) SendChatMessage(playerID string, rawText string) bool {
 		return false
 	}
 
-	text := strings.TrimSpace(rawText)
-	if text == "" {
-		return false
-	}
-
-	runes := []rune(text)
-	if len(runes) > maxChatMessageRunes {
-		text = string(runes[:maxChatMessageRunes])
-	}
-
 	ts := time.Now().Format(time.TimeOnly)
-
 	r.recordLobbyFeedLocked(LobbyFeedItem{
 		Kind:      "chat",
 		PlayerID:  p.ID,
@@ -615,6 +614,10 @@ func (r *Room) finishQuestionLocked() {
 }
 
 func (r *Room) SubmitAnswer(playerID string, questionID int, option *int) bool {
+	if option == nil || *option < 0 {
+		return false
+	}
+
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -625,7 +628,7 @@ func (r *Room) SubmitAnswer(playerID string, questionID int, option *int) bool {
 	quest := r.game.currQuestion()
 	now := time.Now()
 
-	if option == nil || *option < 0 || *option >= len(quest.Options) {
+	if *option >= len(quest.Options) {
 		return false
 	}
 
