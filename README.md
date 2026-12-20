@@ -7,6 +7,11 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Esat-cpu/ready-go/releases/latest"><img src="https://img.shields.io/github/v/release/Esat-cpu/ready-go" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Esat-cpu/ready-go" alt="License"></a>
+</p>
+
+<p align="center">
   <img src="assets/screenshots/admin-lobby.png" width="720" alt="Administrator lobby with the player list, lobby chat and join QR code">
 </p>
 
@@ -74,8 +79,50 @@ The administrator screen is designed to be shown on a projector:
 
 ### Prerequisites
 
-- Go 1.27 or later
 - A modern web browser
+- Go 1.27.4 or later (only to run from source)
+
+### Download
+
+Ready-to-run programs for Windows, macOS and Linux are available
+on the [latest release](https://github.com/Esat-cpu/ready-go/releases/latest)
+page. Go does not need to be installed to run them.
+
+| System | File |
+|---|---|
+| Windows | `ready-go_<version>_windows_amd64.exe` |
+| macOS (Apple Silicon) | `ready-go_<version>_darwin_arm64.tar.gz` |
+| macOS (Intel) | `ready-go_<version>_darwin_amd64.tar.gz` |
+| Linux | `ready-go_<version>_linux_amd64.tar.gz` |
+| Linux (ARM, e.g. Raspberry Pi) | `ready-go_<version>_linux_arm64.tar.gz` |
+
+On Windows, run the downloaded `.exe`. On macOS and Linux,
+extract the archive and run:
+
+```sh
+./ready-go
+```
+
+The program accepts the same `-ip` and `-addr` flags described
+under [Running the Server](#running-the-server).
+
+**Windows:** When the firewall asks, allow access; otherwise
+players' devices cannot connect. Windows often treats newly
+joined networks (such as school or dormitory Wi-Fi) as public,
+and allowing only private networks is then not enough. Either
+set the network to private in the Wi-Fi settings, or also allow
+public networks. If SmartScreen appears, choose "More info" and
+then "Run anyway".
+
+**macOS:** The program is not signed, so macOS may block it
+on first run. Run the following in the extracted folder:
+
+```sh
+xattr -d com.apple.quarantine ready-go
+```
+
+Alternatively, after macOS blocks the program, open System
+Settings > Privacy & Security and choose "Open Anyway".
 
 ### Running the Server
 
@@ -133,3 +180,8 @@ From the project directory, run:
 ```sh
 go test ./...
 ```
+
+## License
+
+This project is licensed under the MIT License. See the
+[LICENSE](LICENSE) file for details.
