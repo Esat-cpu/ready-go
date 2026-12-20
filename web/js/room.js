@@ -90,7 +90,7 @@ function connect() {
     }
     receive(message);
   };
-  ws.onclose = () => {
+  ws.onclose = event => {
     if (ws !== socket) return;
     if (synced && performance.now() - started > 10000) retries = 0;
     synced = false;
@@ -98,9 +98,11 @@ function connect() {
     players.setUnavailable();
     updateLobbyChatAvailability();
     updateStartButton?.();
-    const retry = retries < 4;
-    document.getElementById("connection-text").textContent = retry
-      ? "Bağlantı kesildi. Yeniden bağlanılıyor…" : "Bağlantı kurulamadı.";
+    const replaced = event.code === 4001;
+    const retry = !replaced && retries < 4;
+    document.getElementById("connection-text").textContent = replaced
+      ? "Bu sayfa başka bir sekmede açıldı."
+      : retry ? "Bağlantı kesildi. Yeniden bağlanılıyor…" : "Bağlantı kurulamadı.";
     document.getElementById("retry-link").hidden = retry;
     document.getElementById("connection").hidden = false;
     if (retry) {

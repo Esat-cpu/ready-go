@@ -12,7 +12,10 @@ import (
 	"github.com/coder/websocket"
 )
 
-const sendQueueSize = 32
+const (
+	sendQueueSize                       = 32
+	statusReplaced websocket.StatusCode = 4001
+)
 
 type QueueType int
 
@@ -75,6 +78,13 @@ func (c *Client) writePump(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		}
+	}
+}
+
+func (c *Client) closeReplaced() {
+	if c.conn != nil {
+		// Close waits for the peer's reply, which never comes from a dead connection.
+		go c.conn.Close(statusReplaced, "opened in another tab")
 	}
 }
 

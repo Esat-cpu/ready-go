@@ -251,7 +251,7 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 	r.mu.Unlock()
 
 	if ok {
-		oldConn.cancel()
+		oldConn.closeReplaced()
 	}
 
 	if !wasOnline {
@@ -456,7 +456,7 @@ func (r *Room) ConnectAdmin(client *Client) {
 	r.mu.Unlock()
 
 	if oldConn != nil {
-		oldConn.cancel()
+		oldConn.closeReplaced()
 	}
 }
 
