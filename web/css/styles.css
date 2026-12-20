@@ -173,6 +173,7 @@ h3 { font-size: 1.05rem; }
 .chat-send-button:hover:not(:disabled) { background: #4dc8e7; }
 .chat-send-button:active:not(:disabled) { transform: scale(.93); }
 .chat-send-button:focus-visible { outline: 2px solid var(--ready); outline-offset: 2px; }
+.chat-hint { margin-top: .45rem; padding-left: 1rem; color: var(--error); font-size: .85rem; font-weight: 600; }
 .chat-send-button:disabled { background: var(--raised); color: var(--muted); opacity: .6; cursor: not-allowed; }
 
 .game-view.card { background: transparent; border: 0; padding: 0; }

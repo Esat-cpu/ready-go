@@ -50,6 +50,9 @@ function receive(message) {
     case "lobby_chat":
       lobbyChat.addChatMessage(message);
       return;
+    case "chat_reject":
+      lobbyChat.rejectLastMessage();
+      return;
     case "ready":
       game.ready(message.deadline, message.server_time);
       break;

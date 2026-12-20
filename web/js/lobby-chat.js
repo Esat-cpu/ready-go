@@ -31,6 +31,9 @@ export class LobbyChat {
     this.form = document.getElementById("player-chat-form");
     this.input = document.getElementById("player-chat-input");
     this.sendButton = document.getElementById("player-chat-send");
+    this.hint = document.getElementById("player-chat-hint");
+    this.lastSent = "";
+    this.hintTimer = 0;
 
     for (const button of this.filterButtons) {
       button.addEventListener("click", () => {
@@ -49,10 +52,13 @@ export class LobbyChat {
       const text = this.input.value.trim();
       if (!text) return;
       if (this.send({ type: "chat_message", text })) {
+        this.lastSent = text;
         this.input.value = "";
         this.input.focus();
       }
     });
+
+    this.input?.addEventListener("input", () => this.hideHint());
 
     this.render();
   }
@@ -61,6 +67,26 @@ export class LobbyChat {
     if (!this.input || !this.sendButton) return;
     this.input.disabled = !enabled;
     this.sendButton.disabled = !enabled;
+  }
+
+  // The server dropped the last message because of the chat rate limit:
+  // put it back into the input unless the player has started typing again.
+  rejectLastMessage() {
+    if (this.input && !this.input.value && this.lastSent) {
+      this.input.value = this.lastSent;
+    }
+    this.lastSent = "";
+    if (!this.hint) return;
+    this.hint.textContent = "Çok hızlı mesaj gönderiyorsun, biraz bekle.";
+    this.hint.hidden = false;
+    clearTimeout(this.hintTimer);
+    this.hintTimer = setTimeout(() => this.hideHint(), 3000);
+  }
+
+  hideHint() {
+    if (!this.hint) return;
+    clearTimeout(this.hintTimer);
+    this.hint.hidden = true;
   }
 
   replaceHistory(items) {

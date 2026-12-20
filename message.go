@@ -122,3 +122,5 @@ type PlayerResultMessage struct {
 	GainedScore           int  `json:"gained_score"`
 	TotalScore            int  `json:"total_score"`
 }
+
+type ChatRejectMessage Signal // "chat_reject"

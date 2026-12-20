@@ -323,60 +323,130 @@ func TestConnectionNotificationsForAdminAndPlayers(t *testing.T) {
 }
 
 func TestLobbyChatAndHistoryLimit(t *testing.T) {
-	tr := newTestRoom(t, "p1", "p2")
-	tr.room.mu.Lock()
-	tr.room.players["p1"].Nickname = "Zeynep"
-	tr.room.players["p2"].Nickname = "Can"
-	tr.room.mu.Unlock()
+	synctest.Test(t, func(t *testing.T) {
+		tr := newTestRoom(t, "p1", "p2")
+		tr.room.mu.Lock()
+		tr.room.players["p1"].Nickname = "Zeynep"
+		tr.room.players["p2"].Nickname = "Can"
+		tr.room.mu.Unlock()
 
-	if tr.room.SendChatMessage("p1", "   ") {
-		t.Error("blank chat message must be rejected")
-	}
+		if tr.room.SendChatMessage("p1", "   ") {
+			t.Error("blank chat message must be rejected")
+		}
 
-	if !tr.room.SendChatMessage("p1", "Herkese bol şans!") {
-		t.Fatal("valid lobby chat message rejected")
-	}
+		if !tr.room.SendChatMessage("p1", "Herkese bol şans!") {
+			t.Fatal("valid lobby chat message rejected")
+		}
 
-	adminChat := lastOfType(t, drain(t, tr.admin), "lobby_chat")
-	if adminChat["nickname"] != "Zeynep" || adminChat["text"] != "Herkese bol şans!" {
-		t.Errorf("unexpected lobby_chat on admin: %v", adminChat)
-	}
+		adminChat := lastOfType(t, drain(t, tr.admin), "lobby_chat")
+		if adminChat["nickname"] != "Zeynep" || adminChat["text"] != "Herkese bol şans!" {
+			t.Errorf("unexpected lobby_chat on admin: %v", adminChat)
+		}
 
-	playerChat := lastOfType(t, drain(t, tr.clients["p2"]), "lobby_chat")
-	if playerChat["nickname"] != "Zeynep" || playerChat["text"] != "Herkese bol şans!" {
-		t.Errorf("unexpected lobby_chat on player: %v", playerChat)
-	}
+		playerChat := lastOfType(t, drain(t, tr.clients["p2"]), "lobby_chat")
+		if playerChat["nickname"] != "Zeynep" || playerChat["text"] != "Herkese bol şans!" {
+			t.Errorf("unexpected lobby_chat on player: %v", playerChat)
+		}
 
-	// Send more than maxFeedItems messages: lobbyFeed must keep only the
-	// newest maxFeedItems items, in chronological order.
-	const sent = maxFeedItems + 10
-	tr.drainAll(t)
-	for i := range sent {
-		tr.room.SendChatMessage("p2", fmt.Sprintf("Mesaj %d", i))
-	}
-	tr.drainAll(t)
+		// Send more than maxFeedItems messages: lobbyFeed must keep only the
+		// newest maxFeedItems items, in chronological order.
+		const sent = maxFeedItems + 10
+		tr.drainAll(t)
+		for i := range sent {
+			// Wait for a chat token so the rate limit does not drop messages.
+			time.Sleep(time.Second)
+			tr.room.SendChatMessage("p2", fmt.Sprintf("Mesaj %d", i))
+		}
+		tr.drainAll(t)
 
-	tr.room.mu.Lock()
-	feedLen := len(tr.room.lobbyFeed)
-	oldestText := tr.room.lobbyFeed[0].Text
-	newestText := tr.room.lobbyFeed[feedLen-1].Text
-	tr.room.mu.Unlock()
+		tr.room.mu.Lock()
+		feedLen := len(tr.room.lobbyFeed)
+		oldestText := tr.room.lobbyFeed[0].Text
+		newestText := tr.room.lobbyFeed[feedLen-1].Text
+		tr.room.mu.Unlock()
 
-	if feedLen != maxFeedItems {
-		t.Errorf("expected lobbyFeed length %d, got %d", maxFeedItems, feedLen)
-	}
-	if want := fmt.Sprintf("Mesaj %d", sent-maxFeedItems); oldestText != want {
-		t.Errorf("expected oldest feed item %q, got %q", want, oldestText)
-	}
-	if want := fmt.Sprintf("Mesaj %d", sent-1); newestText != want {
-		t.Errorf("expected newest feed item %q, got %q", want, newestText)
-	}
+		if feedLen != maxFeedItems {
+			t.Errorf("expected lobbyFeed length %d, got %d", maxFeedItems, feedLen)
+		}
+		if want := fmt.Sprintf("Mesaj %d", sent-maxFeedItems); oldestText != want {
+			t.Errorf("expected oldest feed item %q, got %q", want, oldestText)
+		}
+		if want := fmt.Sprintf("Mesaj %d", sent-1); newestText != want {
+			t.Errorf("expected newest feed item %q, got %q", want, newestText)
+		}
 
-	// Chat outside lobby must be rejected.
-	tr.setPhase(PhaseQuestion)
-	if tr.room.SendChatMessage("p1", "Soru sırasında mesaj") {
-		t.Error("chat message outside lobby must be rejected")
-	}
+		// Chat outside lobby must be rejected.
+		tr.setPhase(PhaseQuestion)
+		if tr.room.SendChatMessage("p1", "Soru sırasında mesaj") {
+			t.Error("chat message outside lobby must be rejected")
+		}
+	})
+}
+
+func TestChatRateLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tr := newTestRoom(t, "p1", "p2")
+
+		// sendBurst sends n messages at once and returns how many were accepted.
+		// Every rejected message must be answered with a chat_reject to the
+		// sender only.
+		sendBurst := func(id string, n int) int {
+			t.Helper()
+			accepted := 0
+			for i := range n {
+				if tr.room.SendChatMessage(id, fmt.Sprintf("%s mesaj %d", id, i)) {
+					accepted++
+				}
+			}
+
+			for name, c := range map[string]*Client{"admin": tr.admin, "p1": tr.clients["p1"], "p2": tr.clients["p2"]} {
+				rejects := 0
+				for _, m := range drain(t, c) {
+					if m["type"] == "chat_reject" {
+						rejects++
+					}
+				}
+				want := 0
+				if name == id {
+					want = n - accepted
+				}
+				if rejects != want {
+					t.Errorf("%s: expected %d chat_reject, got %d", name, want, rejects)
+				}
+			}
+			return accepted
+		}
+
+		burst := int(maxPlayerChatTokens)
+
+		// A burst is accepted up to the limit; the rest is rejected.
+		if got := sendBurst("p1", burst+2); got != burst {
+			t.Fatalf("initial burst: expected %d accepted, got %d", burst, got)
+		}
+
+		// The limit is per player.
+		if got := sendBurst("p2", 1); got != 1 {
+			t.Fatalf("other player: expected 1 accepted, got %d", got)
+		}
+
+		// Less than a second later no token has been refilled.
+		time.Sleep(500 * time.Millisecond)
+		if got := sendBurst("p1", 1); got != 0 {
+			t.Fatalf("after 0.5s: expected 0 accepted, got %d", got)
+		}
+
+		// One token is refilled every second.
+		time.Sleep(500 * time.Millisecond)
+		if got := sendBurst("p1", 2); got != 1 {
+			t.Fatalf("after 1s: expected 1 accepted, got %d", got)
+		}
+
+		// A long pause refills tokens only up to the limit.
+		time.Sleep(10 * time.Second)
+		if got := sendBurst("p1", burst+2); got != burst {
+			t.Fatalf("after a long pause: expected %d accepted, got %d", burst, got)
+		}
+	})
 }
 
 func TestStaleReadyTimerDoesNotAdvancePastQuizEnd(t *testing.T) {

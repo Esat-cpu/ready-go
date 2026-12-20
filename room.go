@@ -126,10 +126,6 @@ func (r *Room) notifyLobbyLocked(event, text string) {
 	r.broadcastToLocked(chatSendQ, msg)
 }
 
-func (r *Room) notifyGameEndedLocked() {
-	r.notifyLobbyLocked("game_ended", "Son yarışma sonlandı, kazananlara tebrikler.")
-}
-
 func (r *Room) SendChatMessage(playerID string, rawText string) bool {
 	text := strings.TrimSpace(rawText)
 	if text == "" {
@@ -150,6 +146,13 @@ func (r *Room) SendChatMessage(playerID string, rawText string) bool {
 
 	p, exists := r.players[playerID]
 	if !exists || !p.Online {
+		return false
+	}
+
+	if !p.rateLimitCheck() {
+		if c, ok := r.clients[p.ID]; ok {
+			c.ChatSendJSON(ChatRejectMessage{Type: "chat_reject"})
+		}
 		return false
 	}
 
@@ -758,7 +761,7 @@ func (r *Room) ResetGame(client *Client) bool {
 	}
 
 	r.broadcastLobbyPlayersLocked()
-	r.notifyGameEndedLocked()
+	r.notifyLobbyLocked("game_ended", "Son yarışma sonlandı, kazananlara tebrikler.")
 
 	return true
 }
