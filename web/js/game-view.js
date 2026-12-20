@@ -51,8 +51,13 @@ export class GameView {
     this.pending = null;
     this.selected = null;
     this.commandSent = false;
+    this.cheats = 0;
+    this.cheatUsedFor = null;
+    this.cheatButton = byId("cheat-button");
     this.endButton = byId("end-game-button");
     this.endDialog = byId("end-game-dialog");
+
+    this.cheatButton?.addEventListener("click", () => this.useCheat());
 
     this.endButton?.addEventListener("click", () => {
       if (this.phase === "leaderboard" && this.connected && !this.commandSent) this.endDialog.showModal();
@@ -98,7 +103,44 @@ export class GameView {
         button.disabled = locked;
         button.setAttribute("aria-pressed", String(index === (this.selected ?? this.pending)));
       }
+      if (this.cheatButton) {
+        this.cheatButton.hidden = this.cheats <= 0;
+        this.cheatButton.disabled = locked || this.cheatUsedFor === this.question.id;
+        this.cheatButton.textContent = `Joker · ${this.cheats}`;
+        this.cheatButton.setAttribute("aria-label", `Joker kullan, ${this.cheats} hak kaldı`);
+      }
     }
+  }
+
+  // Called at game start and after a reconnect with the player's remaining jokers.
+  setCheats(count) {
+    this.cheats = Number.isInteger(count) && count > 0 ? count : 0;
+    if (this.phase !== "question") this.cheatUsedFor = null;
+    this.updateControls();
+  }
+
+  useCheat() {
+    if (this.phase !== "question" || !this.connected || this.cheats <= 0 ||
+        this.cheatUsedFor === this.question.id || this.selected !== null ||
+        this.pending !== null || now() >= this.question.endsAt) return;
+    if (this.send({ type: "cheat" })) {
+      this.cheatUsedFor = this.question.id;
+      this.updateControls();
+    }
+  }
+
+  cheatResult(message) {
+    this.cheats = Number.isInteger(message.remaining_cheats) ? message.remaining_cheats : 0;
+    if (this.phase === "question") {
+      const tile = byId("question-options").children[message.correct_option];
+      if (message.ok && tile) {
+        tile.classList.add("cheat-hint");
+        byId("answer-status").textContent = "Joker: doğru cevap " + String.fromCharCode(65 + message.correct_option) + ".";
+      } else if (!message.ok) {
+        byId("answer-status").textContent = "Joker hakkın kalmadı.";
+      }
+    }
+    this.updateControls();
   }
 
   ready(deadline, serverTime) {
@@ -133,6 +175,7 @@ export class GameView {
       );
       this.pending = null;
       this.selected = null;
+      this.cheatUsedFor = null;
       if (!this.isAdmin) byId("answer-status").textContent = "";
     }
     if (Number.isInteger(message.selected_option)) {

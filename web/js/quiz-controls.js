@@ -1,6 +1,11 @@
 export function bindQuizControls(playerList, send, lobbyConnected) {
   const select = document.querySelector("#quiz-select");
   const placeholder = select.options[0];
+  const cheatOutput = document.querySelector("#cheat-count");
+  const cheatMinus = document.querySelector("#cheat-minus");
+  const cheatPlus = document.querySelector("#cheat-plus");
+  const maxCheats = 10;
+  let cheats = 0;
   const button = document.querySelector("#start-button");
   const status = document.querySelector("#game-status");
   const qrImage = document.querySelector("#join-qr");
@@ -8,6 +13,13 @@ export function bindQuizControls(playerList, send, lobbyConnected) {
   const joinUrl = document.querySelector("#join-url");
   const networkField = document.querySelector("#network-field");
   const networkSelect = document.querySelector("#network-select");
+
+  function setCheats(value) {
+    cheats = Math.min(maxCheats, Math.max(0, value));
+    cheatOutput.textContent = cheats;
+    cheatMinus.disabled = cheats === 0;
+    cheatPlus.disabled = cheats === maxCheats;
+  }
 
   function canStart() {
     return select.selectedIndex > 0 && lobbyConnected() && playerList.players.size > 0;
@@ -97,13 +109,16 @@ export function bindQuizControls(playerList, send, lobbyConnected) {
   }
 
   select.addEventListener("change", updateStartButton);
+  cheatMinus.addEventListener("click", () => setCheats(cheats - 1));
+  cheatPlus.addEventListener("click", () => setCheats(cheats + 1));
   button.addEventListener("click", () => {
     if (!canStart()) return;
-    if (send({ type: "start_game", quiz_id: Number(select.value) })) {
+    if (send({ type: "start_game", quiz_id: Number(select.value), cheats })) {
       status.textContent = "Başlatma isteği gönderildi.";
     }
   });
 
+  setCheats(0);
   loadNetworkInfo();
   loadQuizzes();
   return updateStartButton;

@@ -59,6 +59,14 @@
                 <option value="">Yarışmalar yükleniyor…</option>
               </select>
             </div>
+            <div class="cheat-field">
+              <span id="cheat-label">Joker hakkı</span>
+              <div class="stepper" role="group" aria-labelledby="cheat-label">
+                <button class="stepper-button" id="cheat-minus" type="button" aria-label="Joker hakkını azalt">−</button>
+                <output id="cheat-count" aria-live="polite">0</output>
+                <button class="stepper-button" id="cheat-plus" type="button" aria-label="Joker hakkını artır">+</button>
+              </div>
+            </div>
             <button class="button button-primary" id="start-button" type="button" disabled aria-describedby="start-help">Yarışmayı başlat</button>
             <p class="game-status" id="game-status" role="status">Yarışma başlamadı.</p>
             <p class="field-hint" id="start-help">Başlatmak için yarışma seçilmeli ve en az bir oyuncu çevrimiçi olmalı.</p>

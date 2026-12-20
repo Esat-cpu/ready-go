@@ -15,8 +15,9 @@ type LeaderboardEntry struct {
 // Client -> Server (Admin)
 
 type StartGameMessage struct {
-	Signal     // "start_game"
-	QuizID int `json:"quiz_id"`
+	Signal      // "start_game"
+	QuizID int  `json:"quiz_id"`
+	Cheats uint `json:"cheats"`
 }
 
 type ShowLeaderboardMessage Signal // "show_leaderboard"
@@ -36,6 +37,8 @@ type ChatMessage struct {
 	Signal        // "chat_message"
 	Text   string `json:"text"`
 }
+
+type CheatMessage Signal // "cheat"
 
 // Server -> Client (All)
 
@@ -124,3 +127,15 @@ type PlayerResultMessage struct {
 }
 
 type ChatRejectMessage Signal // "chat_reject"
+
+type CheatResponseMessage struct {
+	Signal               // "cheat_response"
+	Ok              bool `json:"ok"`
+	CorrectOption   *int `json:"correct_option,omitempty"`
+	RemainingCheats uint `json:"remaining_cheats"`
+}
+
+type RemainingCheatsMessage struct {
+	Signal               // "remaining_cheats"
+	RemainingCheats uint `json:"remaining_cheats"`
+}

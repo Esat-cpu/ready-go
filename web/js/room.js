@@ -59,6 +59,12 @@ function receive(message) {
     case "question":
       game.showQuestion(message, fresh);
       break;
+    case "remaining_cheats":
+      if (!isAdmin) game.setCheats(message.remaining_cheats);
+      return;
+    case "cheat_response":
+      if (!isAdmin) game.cheatResult(message);
+      return;
     case "answer_ack":
       if (!isAdmin && synced) game.acknowledge(message);
       return;

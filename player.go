@@ -13,6 +13,8 @@ type Player struct {
 	Online   bool
 	connGen  uint64
 
+	cheats uint
+
 	tokenBucket TokenBucket
 }
 

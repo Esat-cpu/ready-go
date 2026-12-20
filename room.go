@@ -13,6 +13,7 @@ const (
 	maxChatMessageRunes  = 200
 	maxFeedItems         = 50
 	lobbyPlayersThrottle = 250 * time.Millisecond
+	maxCheats            = 10
 )
 
 type Room struct {
@@ -242,6 +243,16 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 			break
 		}
 		r.broadcastToLocked(sendQ, msg)
+	}
+
+	if r.game.phase != PhaseLobby && r.game.phase != PhaseFinished {
+		err := client.SendJSON(RemainingCheatsMessage{
+			Type:            "remaining_cheats",
+			RemainingCheats: p.cheats,
+		})
+		if err != nil {
+			log.Println(err)
+		}
 	}
 
 	if r.game.phase == PhaseLobby {
@@ -481,7 +492,7 @@ func (r *Room) removeOfflinesLocked() {
 	}
 }
 
-func (r *Room) StartGame(client *Client, quiz *Quiz) bool {
+func (r *Room) StartGame(client *Client, quiz *Quiz, cheats uint) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -498,6 +509,24 @@ func (r *Room) StartGame(client *Client, quiz *Quiz) bool {
 
 	if len(r.players) == 0 {
 		return false
+	}
+
+	if cheats > maxCheats {
+		cheats = 0
+	}
+
+	for _, p := range r.players {
+		p.cheats = cheats
+
+		if c, ok := r.clients[p.ID]; ok {
+			err := c.SendJSON(RemainingCheatsMessage{
+				Type:            "remaining_cheats",
+				RemainingCheats: p.cheats,
+			})
+			if err != nil {
+				log.Println(err)
+			}
+		}
 	}
 
 	r.game.quiz = quiz
@@ -761,7 +790,7 @@ func (r *Room) ResetGame(client *Client) bool {
 	}
 
 	r.broadcastLobbyPlayersLocked()
-	r.notifyLobbyLocked("game_ended", "Son yarışma sonlandı, kazananlara tebrikler.")
+	r.notifyLobbyLocked("game_ended", "Yarışma sonlandı, kazananlara tebrikler.")
 
 	return true
 }
@@ -776,4 +805,37 @@ func (r *Room) EndGame(client *Client) bool {
 
 	r.finishGameLocked()
 	return true
+}
+
+func (r *Room) tryCheat(pid string, c *Client) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.game.phase != PhaseQuestion {
+		return
+	}
+
+	p, ok := r.players[pid]
+	if !ok {
+		return
+	}
+
+	responseMessage := CheatResponseMessage{
+		Type: "cheat_response",
+	}
+
+	if p.cheats == 0 {
+		responseMessage.Ok = false
+	} else {
+		p.cheats--
+		responseMessage.Ok = true
+		responseMessage.CorrectOption = new(r.game.currQuestion().CorrectOption)
+	}
+
+	responseMessage.RemainingCheats = p.cheats
+
+	err := c.SendJSON(responseMessage)
+	if err != nil {
+		log.Println(err)
+	}
 }

@@ -199,13 +199,13 @@ func TestEndGameRejectedForNonAdmin(t *testing.T) {
 func TestStartGame(t *testing.T) {
 	tr := newTestRoom(t, "p1")
 
-	if tr.room.StartGame(tr.clients["p1"], testQuiz(1)) {
+	if tr.room.StartGame(tr.clients["p1"], testQuiz(1), 0) {
 		t.Error("start accepted from a non-admin client")
 	}
-	if tr.room.StartGame(tr.admin, nil) {
+	if tr.room.StartGame(tr.admin, nil, 0) {
 		t.Error("start accepted with nil quiz")
 	}
-	if tr.room.StartGame(tr.admin, testQuiz(0)) {
+	if tr.room.StartGame(tr.admin, testQuiz(0), 0) {
 		t.Error("start accepted with an empty quiz")
 	}
 
@@ -214,7 +214,7 @@ func TestStartGame(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !tr.room.StartGame(tr.admin, testQuiz(1)) {
+	if !tr.room.StartGame(tr.admin, testQuiz(1), 0) {
 		t.Fatal("expected start to be accepted")
 	}
 	if got := tr.phase(); got != PhaseReady {
@@ -225,7 +225,7 @@ func TestStartGame(t *testing.T) {
 	}
 	lastOfType(t, drain(t, tr.clients["p1"]), "ready")
 
-	if tr.room.StartGame(tr.admin, testQuiz(1)) {
+	if tr.room.StartGame(tr.admin, testQuiz(1), 0) {
 		t.Error("start accepted while a game is running")
 	}
 }
@@ -235,7 +235,7 @@ func TestStartGameWithoutOnlinePlayers(t *testing.T) {
 	if err := tr.room.Join(testPlayer("ghost", "ghost")); err != nil {
 		t.Fatal(err)
 	}
-	if tr.room.StartGame(tr.admin, testQuiz(1)) {
+	if tr.room.StartGame(tr.admin, testQuiz(1), 0) {
 		t.Error("start accepted without any connected player")
 	}
 	if got := tr.phase(); got != PhaseLobby {
@@ -386,7 +386,7 @@ func TestReadyAndQuestionMessagesCarryServerTime(t *testing.T) {
 	quiz := testQuiz(1)
 
 	before := time.Now().UnixMilli()
-	if !tr.room.StartGame(tr.admin, quiz) {
+	if !tr.room.StartGame(tr.admin, quiz, 0) {
 		t.Fatal("start rejected")
 	}
 	ready := lastOfType(t, drain(t, tr.clients["p1"]), "ready")

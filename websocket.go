@@ -220,6 +220,9 @@ func (a *App) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			}
 
 			a.Room.SendChatMessage(p.ID, s.Text)
+
+		case "cheat":
+			a.Room.tryCheat(p.ID, client)
 		}
 	}
 }
@@ -314,7 +317,7 @@ func (a *App) handleAdminWebSocket(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 
-			if a.Room.StartGame(client, quiz) {
+			if a.Room.StartGame(client, quiz, s.Cheats) {
 				log.Println("Game started")
 			} else {
 				log.Println("Start game request rejected")
