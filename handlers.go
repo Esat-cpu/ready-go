@@ -92,6 +92,22 @@ func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
 
 	p := NewPlayer(body.Nickname)
 
+	err = a.Room.Join(p)
+	if err != nil {
+		if errors.Is(err, ErrGameStarted) {
+			http.Error(w, "Oyun zaten başladı", http.StatusConflict)
+			return
+		}
+		if errors.Is(err, ErrNicknameTaken) {
+			http.Error(w, "Bu takma ad alınmış, başka bir tane seç", http.StatusConflict)
+			return
+		}
+		http.Error(w, "Server hatası", http.StatusInternalServerError)
+		return
+	}
+
+	// The session is created only after a successful join, so a rejected
+	// request does not leave an unused session behind.
 	token := a.CreateSession(p.ID)
 
 	http.SetCookie(w, &http.Cookie{
@@ -102,16 +118,6 @@ func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   sessionCookieMaxAge,
 	})
-
-	err = a.Room.Join(p)
-	if err != nil {
-		if errors.Is(err, ErrGameStarted) {
-			http.Error(w, "Oyun zaten başladı", http.StatusConflict)
-			return
-		}
-		http.Error(w, "Server hatası", http.StatusInternalServerError)
-		return
-	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)

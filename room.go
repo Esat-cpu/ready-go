@@ -39,6 +39,7 @@ type PlayerIdentity struct {
 }
 
 var ErrGameStarted = errors.New("game has already started")
+var ErrNicknameTaken = errors.New("nickname is already taken")
 
 func NewRoom(id string) *Room {
 	return &Room{
@@ -62,6 +63,12 @@ func (r *Room) Join(player *Player) error {
 
 	if r.game.phase != PhaseLobby {
 		return ErrGameStarted
+	}
+
+	for _, p := range r.players {
+		if p.Nickname == player.Nickname {
+			return ErrNicknameTaken
+		}
 	}
 
 	r.players[player.ID] = player

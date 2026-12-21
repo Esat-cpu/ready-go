@@ -346,6 +346,17 @@ func TestJoinAfterGameStarted(t *testing.T) {
 	}
 }
 
+func TestJoinNicknameTaken(t *testing.T) {
+	tr := newTestRoom(t, "p1")
+
+	if err := tr.room.Join(testPlayer("p2", "p1")); err != ErrNicknameTaken {
+		t.Errorf("expected ErrNicknameTaken for a taken nickname, got %v", err)
+	}
+	if err := tr.room.Join(testPlayer("p3", "P1")); err != nil {
+		t.Errorf("nicknames should be case sensitive, got %v", err)
+	}
+}
+
 func TestReconnectDuringQuestion(t *testing.T) {
 	tr := newTestRoom(t, "p1", "p2")
 	tr.startQuestion(t, testQuiz(1))
