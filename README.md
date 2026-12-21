@@ -46,15 +46,16 @@ connection management, simplicity and ease of deployment.
 
 ## Screenshots
 
-| Joining | Lobby chat | Question | Final results |
-|:---:|:---:|:---:|:---:|
-| <img src="assets/screenshots/player-join.png" width="180" alt="Join screen"> | <img src="assets/screenshots/player-lobby-chat.png" width="180" alt="Lobby chat"> | <img src="assets/screenshots/player-question.png" width="180" alt="Question"> | <img src="assets/screenshots/player-final-dark.png" width="180" alt="Final results in the dark theme"> |
+| Joining | Lobby chat | Question | Joker used | Final results |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="assets/screenshots/player-join.png" width="135" alt="Join screen"> | <img src="assets/screenshots/player-lobby-chat.png" width="135" alt="Lobby chat"> | <img src="assets/screenshots/player-question.png" width="135" alt="Question with the joker button"> | <img src="assets/screenshots/player-joker.png" width="135" alt="Question with a wrong option eliminated by a joker"> | <img src="assets/screenshots/player-final-dark.png" width="135" alt="Final results in the dark theme"> |
 
-The administrator screen is designed to be shown on a projector:
+The administrator runs the game on a projector and can create
+quizzes in the browser:
 
-| Answer distribution | Final podium |
-|:---:|:---:|
-| <img src="assets/screenshots/admin-result.png" width="420" alt="Answer distribution after a question"> | <img src="assets/screenshots/admin-final.png" width="420" alt="Final podium and rankings"> |
+| Answer distribution | Final podium | Quiz editor |
+|:---:|:---:|:---:|
+| <img src="assets/screenshots/admin-result.png" width="242" alt="Answer distribution after a question"> | <img src="assets/screenshots/admin-final.png" width="242" alt="Final podium and rankings"> | <img src="assets/screenshots/admin-quiz-editor.png" width="242" alt="Quiz editor with a question and its options"> |
 
 ## How It Works
 
@@ -180,9 +181,10 @@ A quiz file looks like this:
 ```
 
 Each question needs at least two options. `correct_option` is
-the index of the correct option, starting from 0. The server
-checks every file at startup and does not start if a file is
-invalid, printing the file name and the reason.
+the index of the correct option, starting from 0, and
+`duration_seconds` can be at most 600. The server checks every
+file at startup and does not start if a file is invalid,
+printing the file name and the reason.
 
 ### Building a Binary
 
