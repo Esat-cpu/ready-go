@@ -211,6 +211,7 @@ func HTTPServer() {
 	log.Printf("Server is listening on %s", conf.addr)
 	if netInfo.Selected != nil {
 		log.Printf("Player join URL: %s (%s)", netInfo.Selected.URL, netInfo.Selected.Interface)
+		log.Printf("Admin URL: %sadmin (%s)", netInfo.Selected.URL, netInfo.Selected.Interface)
 	}
 	log.Printf("Admin login code: %s", app.adminCode)
 	log.Fatal(http.ListenAndServe(conf.addr, mux))
