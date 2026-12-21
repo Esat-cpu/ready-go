@@ -4,7 +4,7 @@ export function bindQuizControls(playerList, send, lobbyConnected) {
   const cheatOutput = document.querySelector("#cheat-count");
   const cheatMinus = document.querySelector("#cheat-minus");
   const cheatPlus = document.querySelector("#cheat-plus");
-  const maxCheats = 10;
+  const maxCheats = 20; // must match maxCheats in room.go
   let cheats = 0;
   const button = document.querySelector("#start-button");
   const status = document.querySelector("#game-status");

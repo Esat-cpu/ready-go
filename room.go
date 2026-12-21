@@ -15,7 +15,7 @@ const (
 	maxChatMessageRunes  = 200
 	maxFeedItems         = 50
 	lobbyPlayersThrottle = 250 * time.Millisecond
-	maxCheats            = 10 // cheats per player in a game
+	maxCheats            = 20 // cheats per player in a game
 	maxCheatsPerQuestion = 2  // cheats a player can use on one question
 )
 
