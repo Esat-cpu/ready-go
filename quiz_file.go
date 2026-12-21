@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -80,7 +81,9 @@ func parseQuizFile(data []byte) (quizFile, error) {
 		return quizFile{}, fmt.Errorf("invalid JSON: %w", err)
 	}
 
-	if decoder.More() {
+	// Only whitespace may follow the quiz.
+	_, err = decoder.Token()
+	if err != io.EOF {
 		return quizFile{}, errors.New("invalid JSON: unexpected data after the quiz")
 	}
 

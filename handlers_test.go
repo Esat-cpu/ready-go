@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -136,5 +138,133 @@ func TestAdminLogin(t *testing.T) {
 				t.Error("expected non-Secure cookie for HTTP")
 			}
 		})
+	}
+}
+
+func TestJoin(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		wantStatus int
+	}{
+		{"Valid", `{"nickname":"Ece"}`, http.StatusCreated},
+		{"MaxLength", `{"nickname":"` + strings.Repeat("ş", maxNicknameRunes) + `"}`, http.StatusCreated},
+		{"TooLong", `{"nickname":"` + strings.Repeat("ş", maxNicknameRunes+1) + `"}`, http.StatusBadRequest},
+		{"Blank", `{"nickname":"  "}`, http.StatusBadRequest},
+		{"ControlCharacter", `{"nickname":"a\nb"}`, http.StatusBadRequest},
+		{"Taken", `{"nickname":" Burak "}`, http.StatusConflict},
+		{"InvalidJSON", `{`, http.StatusBadRequest},
+		{"BodyTooLarge", `{"nickname":"Ece","x":"` + strings.Repeat("a", maxRequestBodyBytes) + `"}`, http.StatusBadRequest},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := &App{Room: NewRoom("test"), Sessions: map[string]Session{}}
+			if err := app.Room.Join(testPlayer("p1", "Burak")); err != nil {
+				t.Fatal(err)
+			}
+
+			recorder := httptest.NewRecorder()
+			app.handleJoin(recorder, httptest.NewRequest(http.MethodPost, "/join", strings.NewReader(tt.body)))
+
+			if recorder.Code != tt.wantStatus {
+				t.Errorf("expected status %d, got %d", tt.wantStatus, recorder.Code)
+			}
+
+			wantSessions := 0
+			if tt.wantStatus == http.StatusCreated {
+				wantSessions = 1
+			}
+
+			if len(app.Sessions) != wantSessions {
+				t.Errorf("expected %d sessions, got %d", wantSessions, len(app.Sessions))
+			}
+			if got := len(recorder.Result().Cookies()); got != wantSessions {
+				t.Errorf("expected %d cookies, got %d", wantSessions, got)
+			}
+		})
+	}
+}
+
+// quizRequest calls the handler as the admin.
+func quizRequest(app *App, handler http.HandlerFunc, method, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "/admin/quizzes", strings.NewReader(body))
+	req.AddCookie(&http.Cookie{Name: "admin_session", Value: app.adminSession})
+
+	recorder := httptest.NewRecorder()
+	handler(recorder, req)
+	return recorder
+}
+
+func TestAddQuiz(t *testing.T) {
+	app := &App{adminSession: "test-session-token", quizzes: []Quiz{{ID: 4, Title: "Matematik"}}}
+
+	recorder := httptest.NewRecorder()
+	app.handleAddQuiz(recorder, httptest.NewRequest(http.MethodPost, "/admin/quizzes", strings.NewReader(validQuizJSON)))
+	if recorder.Code != http.StatusUnauthorized {
+		t.Errorf("expected status 401 without a session, got %d", recorder.Code)
+	}
+
+	recorder = quizRequest(app, app.handleAddQuiz, http.MethodPost, `{"title":"Tarih"}`)
+	if recorder.Code != http.StatusBadRequest {
+		t.Errorf("expected status 400 for an invalid quiz, got %d", recorder.Code)
+	}
+
+	recorder = quizRequest(app, app.handleAddQuiz, http.MethodPost, strings.Repeat(" ", maxQuizBodyBytes+1))
+	if recorder.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("expected status 413 for a large body, got %d", recorder.Code)
+	}
+
+	if len(app.quizzes) != 1 {
+		t.Fatalf("rejected requests changed the quiz list: %+v", app.quizzes)
+	}
+
+	recorder = quizRequest(app, app.handleAddQuiz, http.MethodPost, validQuizJSON)
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("expected status 201, got %d", recorder.Code)
+	}
+
+	want := QuizInfo{ID: 5, Title: "Tarih", QuestionCount: 2}
+
+	var added QuizInfo
+	if err := json.NewDecoder(recorder.Body).Decode(&added); err != nil {
+		t.Fatal(err)
+	}
+	if added != want {
+		t.Errorf("expected %+v, got %+v", want, added)
+	}
+
+	var list []QuizInfo
+	recorder = quizRequest(app, app.handleQuizzes, http.MethodGet, "")
+	if err := json.NewDecoder(recorder.Body).Decode(&list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[1] != want {
+		t.Errorf("the added quiz is missing from the list: %+v", list)
+	}
+
+	if quiz, ok := app.GetQuiz(5); !ok || len(quiz.Questions) != 2 {
+		t.Error("the added quiz cannot be found by its ID")
+	}
+}
+
+// Run with -race to check that the quiz list is guarded.
+func TestAddQuizConcurrent(t *testing.T) {
+	const count = 50
+	app := &App{adminSession: "test-session-token"}
+
+	var wg sync.WaitGroup
+	for range count {
+		wg.Go(func() { quizRequest(app, app.handleAddQuiz, http.MethodPost, validQuizJSON) })
+		wg.Go(func() { quizRequest(app, app.handleQuizzes, http.MethodGet, "") })
+		wg.Go(func() { app.GetQuiz(1) })
+	}
+	wg.Wait()
+
+	// IDs start from 1, so 50 unique IDs without gaps means every quiz was kept.
+	for id := 1; id <= count; id++ {
+		if _, ok := app.GetQuiz(id); !ok {
+			t.Errorf("quiz %d is missing", id)
+		}
 	}
 }
