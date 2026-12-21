@@ -29,7 +29,8 @@ type App struct {
 	adminCode    string
 	adminSession string
 
-	quizzes []Quiz
+	quizzes   []Quiz
+	quizzesMu sync.RWMutex
 
 	port         int
 	configuredIP string
@@ -39,6 +40,9 @@ type App struct {
 }
 
 func (a *App) GetQuiz(id int) (*Quiz, bool) {
+	a.quizzesMu.RLock()
+	defer a.quizzesMu.RUnlock()
+
 	for i := range a.quizzes {
 		if a.quizzes[i].ID == id {
 			return &a.quizzes[i], true
@@ -46,6 +50,17 @@ func (a *App) GetQuiz(id int) (*Quiz, bool) {
 	}
 
 	return nil, false
+}
+
+// AddQuiz assigns the next free ID to a validated quiz file and adds it for this run.
+func (a *App) AddQuiz(qf quizFile) Quiz {
+	a.quizzesMu.Lock()
+	defer a.quizzesMu.Unlock()
+
+	quiz := qf.toQuiz(nextQuizID(a.quizzes))
+	a.quizzes = append(a.quizzes, quiz)
+
+	return quiz
 }
 
 func (a *App) ClearLoginLimits() {
@@ -187,6 +202,8 @@ func HTTPServer() {
 	mux.HandleFunc("GET /admin/quizzes", app.handleQuizzes)
 	mux.HandleFunc("GET /admin/network", app.handleAdminNetwork)
 	mux.HandleFunc("GET /admin/qr", app.handleAdminQR)
+	mux.HandleFunc("POST /admin/quizzes", app.handleAddQuiz)
+	mux.HandleFunc("GET /admin/quizzes/new", app.handleQuizEditor)
 
 	mux.HandleFunc("GET /admin/ws", app.handleAdminWebSocket)
 

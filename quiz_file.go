@@ -46,17 +46,27 @@ func loadQuiz(path string, id int) (Quiz, error) {
 		return Quiz{}, err
 	}
 
-	qf, err := parseQuizFile(data)
-	if err != nil {
-		return Quiz{}, err
-	}
-
-	err = qf.validate()
+	qf, err := decodeQuizFile(data)
 	if err != nil {
 		return Quiz{}, err
 	}
 
 	return qf.toQuiz(id), nil
+}
+
+// decodeQuizFile parses and validates a quiz file read from disk or sent by the admin.
+func decodeQuizFile(data []byte) (quizFile, error) {
+	qf, err := parseQuizFile(data)
+	if err != nil {
+		return quizFile{}, err
+	}
+
+	err = qf.validate()
+	if err != nil {
+		return quizFile{}, err
+	}
+
+	return qf, nil
 }
 
 func parseQuizFile(data []byte) (quizFile, error) {

@@ -91,15 +91,20 @@ export function bindQuizControls(playerList, send, lobbyConnected) {
     }
   }
 
+  // Rebuilds the list and keeps the current choice, so it can run again when a quiz is added.
   async function loadQuizzes() {
     try {
       const response = await fetch("/admin/quizzes");
       if (!response.ok) throw new Error("Quiz catalog request failed");
       const quizzes = await response.json();
+      const selected = select.value;
+      select.replaceChildren(placeholder);
       for (const quiz of quizzes) {
         if (!Number.isSafeInteger(quiz?.id) || typeof quiz.title !== "string" || !quiz.title.trim()) continue;
         select.add(new Option(quiz.title, String(quiz.id)));
       }
+      select.value = selected;
+      if (select.selectedIndex === -1) select.selectedIndex = 0;
       select.disabled = select.options.length === 1;
       placeholder.textContent = select.disabled ? "Kayıtlı yarışma yok" : "Yarışma seç";
     } catch {
@@ -117,6 +122,12 @@ export function bindQuizControls(playerList, send, lobbyConnected) {
       status.textContent = "Başlatma isteği gönderildi.";
     }
   });
+
+  if ("BroadcastChannel" in window) {
+    new BroadcastChannel("ready-go-quizzes").addEventListener("message", (event) => {
+      if (event.data?.type === "quiz_added") loadQuizzes();
+    });
+  }
 
   setCheats(0);
   loadNetworkInfo();

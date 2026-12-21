@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101d2b">
+  <title>Yeni yarışma · Ready, Go!</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <script type="module" src="/js/quiz-editor.js"></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Ready, Go! ana sayfa"><span class="brand-ready">Ready,</span> <span class="brand-go">Go!</span></a>
+      <button class="theme-button" type="button" aria-label="Koyu mavi tema" aria-pressed="false" title="Temayı değiştir">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+          <circle cx="8.5" cy="10" r="6.5" fill="#DCEBF2"/>
+          <circle cx="15.5" cy="14" r="6.5" fill="#192C3E" stroke="#A5BDCE" stroke-width="1.5"/>
+        </svg>
+      </button>
+    </header>
+    <main class="editor-layout">
+      <div class="page-heading editor-heading">
+        <div>
+          <h1>Yeni yarışma</h1>
+          <p>Soruları yaz ve yarışmayı bu oturuma ekle. Eklenen yarışma lobideki listede hemen görünür. Kayıtlı bir dosyayı sayfaya sürükleyip bırakabilirsin.</p>
+        </div>
+        <button class="button button-secondary import-button" id="import-button" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M12 15V4m0 0-4 4m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Dosyadan aç
+        </button>
+        <input id="import-input" type="file" accept=".json,application/json" hidden>
+      </div>
+
+      <p class="editor-note" id="import-status" role="status" hidden></p>
+
+      <form id="quiz-form" novalidate>
+        <fieldset class="editor-fieldset" id="editor-fieldset">
+          <legend class="visually-hidden">Yarışma</legend>
+          <section class="card editor-card editor-title-card">
+            <div class="field">
+              <label for="quiz-title">Yarışma adı</label>
+              <input id="quiz-title" type="text" maxlength="80" placeholder="Örneğin Genel Kültür" autocomplete="off" required>
+            </div>
+          </section>
+
+          <ol class="question-list" id="question-list" aria-label="Sorular"></ol>
+
+          <button class="add-question-button" id="add-question" type="button">
+            <span aria-hidden="true">+</span> Soru ekle
+          </button>
+        </fieldset>
+
+        <div class="form-error editor-errors" id="form-errors" role="alert" tabindex="-1" hidden></div>
+        <div class="editor-bar">
+          <p class="editor-summary" id="editor-summary" aria-live="polite"></p>
+          <button class="button button-primary" id="submit-button" type="submit">Yarışmayı ekle</button>
+        </div>
+      </form>
+
+      <section class="card editor-card editor-done" id="editor-done" aria-labelledby="done-title" tabindex="-1" hidden>
+        <h2 id="done-title"></h2>
+        <p>Lobideki yarışma listesinden seçip başlatabilirsin. Sunucu kapanınca bu yarışma silinir; sonra yeniden kullanmak istersen dosya olarak kaydet.</p>
+        <p class="field-hint">Kaydettiğin dosyayı buradan yeniden açabilir ya da sunucuyu <code>-quiz dosya.json</code> ile başlatabilirsin.</p>
+        <div class="dialog-actions done-actions">
+          <button class="button button-secondary" id="new-quiz" type="button">Yeni yarışma</button>
+          <button class="button button-primary" id="save-quiz" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Dosya olarak kaydet
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="drop-overlay" id="drop-overlay" hidden>
+    <div class="drop-target">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M12 15V4m0 0-4 4m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <strong>Yarışma dosyasını bırak</strong>
+      <span>.json dosyası forma yüklenir</span>
+    </div>
+  </div>
+
+  <dialog class="confirm-dialog" id="replace-dialog" aria-labelledby="replace-title" aria-describedby="replace-text">
+    <h2 id="replace-title">Form değiştirilsin mi?</h2>
+    <p id="replace-text">Dosyadaki yarışma formdaki her şeyin yerine geçecek. Yazdıkların kaybolur.</p>
+    <form class="dialog-actions" method="dialog">
+      <button class="button button-secondary" value="cancel" autofocus>Vazgeç</button>
+      <button class="button button-danger" value="replace">Değiştir</button>
+    </form>
+  </dialog>
+
+  <template id="question-template">
+    <li class="card editor-card question-card">
+      <div class="question-head">
+        <h2 class="question-number"></h2>
+        <div class="question-tools">
+          <button class="icon-button" type="button" data-action="up" aria-label="Yukarı taşı" title="Yukarı taşı">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="icon-button" type="button" data-action="down" aria-label="Aşağı taşı" title="Aşağı taşı">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="icon-button icon-button-danger" type="button" data-action="remove" aria-label="Soruyu sil" title="Soruyu sil">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="field">
+        <label data-for="text">Soru</label>
+        <textarea data-field="text" rows="2" maxlength="300" placeholder="Sorunun metni"></textarea>
+      </div>
+      <fieldset class="option-fieldset">
+        <legend>Şıklar <span class="legend-hint">doğru şıkkı işaretle</span></legend>
+        <ol class="option-editor-list"></ol>
+        <button class="text-button" type="button" data-action="add-option"><span aria-hidden="true">+</span> Şık ekle</button>
+      </fieldset>
+      <div class="field duration-field">
+        <label data-for="duration">Süre</label>
+        <div class="duration-input">
+          <input data-field="duration" type="number" inputmode="numeric" min="1" max="600" step="1">
+          <span aria-hidden="true">saniye</span>
+        </div>
+      </div>
+    </li>
+  </template>
+
+  <template id="option-template">
+    <li class="option-editor">
+      <label class="correct-toggle">
+        <input type="radio" data-field="correct">
+        <span class="option-letter" aria-hidden="true"></span>
+      </label>
+      <input class="option-input" data-field="option" type="text" maxlength="120" autocomplete="off">
+      <button class="icon-button" type="button" data-action="remove-option">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </li>
+  </template>
+</body>
+</html>

@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ const maxLoginTokens = 3
 const loginInterval = 10 * time.Second
 const maxNicknameRunes = 25
 const maxRequestBodyBytes = 4 << 10
+const maxQuizBodyBytes = 1 << 20
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -198,13 +200,61 @@ func (a *App) handleQuizzes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	a.quizzesMu.RLock()
+
 	qs := make([]QuizInfo, 0, len(a.quizzes))
 
 	for _, quiz := range a.quizzes {
 		qs = append(qs, QuizInfo{ID: quiz.ID, Title: quiz.Title})
 	}
 
+	a.quizzesMu.RUnlock()
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(qs)
+}
+
+func (a *App) handleAddQuiz(w http.ResponseWriter, r *http.Request) {
+	if !a.IsAdmin(r) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxQuizBodyBytes)
+
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			http.Error(w, "Yarışma dosyası çok büyük", http.StatusRequestEntityTooLarge)
+			return
+		}
+
+		http.Error(w, "İstek okunamadı", http.StatusBadRequest)
+		return
+	}
+
+	qf, err := decodeQuizFile(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	quiz := a.AddQuiz(qf)
+	log.Printf("Quiz added: ID=%d, Title=%q", quiz.ID, quiz.Title)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(QuizInfo{ID: quiz.ID, Title: quiz.Title})
+}
+
+func (a *App) handleQuizEditor(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+
+	if !a.IsAdmin(r) {
+		http.Redirect(w, r, "/admin", http.StatusSeeOther)
+		return
+	}
+
+	http.ServeFileFS(w, r, webFS, "web/quiz_editor.html")
 }
