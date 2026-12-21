@@ -59,7 +59,25 @@ func (a *App) ClearLoginLimits() {
 	}
 }
 
-func parseServerConfig(args []string) (addr string, port int, configuredIP string) {
+type quizValue []string
+
+func (v *quizValue) String() string {
+	return strings.Join(*v, ",")
+}
+
+func (v *quizValue) Set(s string) error {
+	*v = append(*v, s)
+	return nil
+}
+
+type serverConfig struct {
+	addr         string
+	port         int
+	configuredIP string
+	quizzes      []string
+}
+
+func parseServerConfig(args []string) (conf serverConfig) {
 	defaultAddr := ":8080"
 	if envPort := strings.TrimSpace(os.Getenv("PORT")); envPort != "" {
 		if _, err := strconv.Atoi(envPort); err == nil {
@@ -71,38 +89,45 @@ func parseServerConfig(args []string) (addr string, port int, configuredIP strin
 
 	defaultIP := strings.TrimSpace(os.Getenv("QUIZ_IP"))
 
-	fs := flag.NewFlagSet("ready-go", flag.ContinueOnError)
-	addrFlag := fs.String("addr", defaultAddr, "HTTP listen address (e.g. :8080)")
-	ipFlag := fs.String("ip", defaultIP, "Local IPv4 address to advertise in the join QR code")
-	_ = fs.Parse(args)
+	flagSet := flag.NewFlagSet("ready-go", flag.ExitOnError)
 
-	addr = strings.TrimSpace(*addrFlag)
-	if addr == "" {
-		addr = ":8080"
+	addrFlag := flagSet.String("addr", defaultAddr, "HTTP listen address (e.g. :8080)")
+	ipFlag := flagSet.String("ip", defaultIP, "Local IPv4 address to advertise in the join QR code")
+
+	var quizzes quizValue
+	flagSet.Var(&quizzes, "quiz", "Quiz `json_file` to add (can be repeated)")
+
+	flagSet.Parse(args)
+
+	conf.addr = strings.TrimSpace(*addrFlag)
+	if conf.addr == "" {
+		conf.addr = ":8080"
 	}
 
-	port = 8080
-	if _, portStr, err := net.SplitHostPort(addr); err == nil {
+	conf.port = 8080
+	if _, portStr, err := net.SplitHostPort(conf.addr); err == nil {
 		if p, err := strconv.Atoi(portStr); err == nil && p > 0 {
-			port = p
+			conf.port = p
 		}
 	}
 
-	configuredIP = strings.TrimSpace(*ipFlag)
-	if configuredIP != "" {
-		if ip4, ok := parseValidLocalIPv4(configuredIP); ok {
-			configuredIP = ip4.String()
+	conf.configuredIP = strings.TrimSpace(*ipFlag)
+	if conf.configuredIP != "" {
+		if ip4, ok := parseValidLocalIPv4(conf.configuredIP); ok {
+			conf.configuredIP = ip4.String()
 		} else {
-			log.Printf("Warning: ignoring invalid or non-local IP override %q", configuredIP)
-			configuredIP = ""
+			log.Printf("Warning: ignoring invalid or non-local IP override %q", conf.configuredIP)
+			conf.configuredIP = ""
 		}
 	}
 
-	return addr, port, configuredIP
+	conf.quizzes = quizzes
+
+	return conf
 }
 
 func HTTPServer() {
-	addr, port, configuredIP := parseServerConfig(os.Args[1:])
+	conf := parseServerConfig(os.Args[1:])
 
 	frontendFS, err := fs.Sub(webFS, "web")
 	if err != nil {
@@ -111,14 +136,22 @@ func HTTPServer() {
 
 	fileServer := http.FileServerFS(frontendFS)
 
+	quizzes := defaultQuizzes()
+
+	fileQuizzes, err := loadQuizzes(conf.quizzes, nextQuizID(quizzes))
+	if err != nil {
+		log.Fatal(err)
+	}
+	quizzes = append(quizzes, fileQuizzes...)
+
 	app := &App{
 		Room:         NewRoom("1"),
 		Sessions:     make(map[string]Session),
 		adminCode:    randHex(adminCodeBytes),
 		adminSession: randHex(sessionIDBytes),
-		quizzes:      defaultQuizzes(),
-		port:         port,
-		configuredIP: configuredIP,
+		quizzes:      quizzes,
+		port:         conf.port,
+		configuredIP: conf.configuredIP,
 		loginLimits:  make(map[string]*TokenBucket),
 	}
 
@@ -158,10 +191,10 @@ func HTTPServer() {
 	mux.HandleFunc("GET /admin/ws", app.handleAdminWebSocket)
 
 	netInfo := app.NetworkInfo()
-	log.Printf("Server is listening on %s", addr)
+	log.Printf("Server is listening on %s", conf.addr)
 	if netInfo.Selected != nil {
 		log.Printf("Player join URL: %s (%s)", netInfo.Selected.URL, netInfo.Selected.Interface)
 	}
 	log.Printf("Admin login code: %s", app.adminCode)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	log.Fatal(http.ListenAndServe(conf.addr, mux))
 }

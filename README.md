@@ -30,6 +30,7 @@ connection management, simplicity and ease of deployment.
 - Multiplayer lobby and session management
 - Local network IP detection and offline QR code join
 - Lobby chat with join and leave notifications
+- Custom quizzes loaded from JSON files
 - Timed questions and speed-based scoring
 - Personalised answer feedback and answer distribution
 - Live leaderboards and a final podium
@@ -103,8 +104,9 @@ extract the archive and run:
 ./ready-go
 ```
 
-The program accepts the same `-ip` and `-addr` flags described
-under [Running the Server](#running-the-server).
+The program accepts the same `-ip`, `-addr` and `-quiz` flags
+described under [Running the Server](#running-the-server) and
+[Adding Quizzes](#adding-quizzes).
 
 **Windows:** When the firewall asks, allow access; otherwise
 players' devices cannot connect. Windows often treats newly
@@ -141,6 +143,37 @@ or set the `QUIZ_IP` environment variable.
 The server listens on port 8080 by default. To use another port,
 pass the `-addr` flag (for example, `go run . -addr :9090`) or set
 the `PORT` environment variable.
+
+### Adding Quizzes
+
+To add your own quizzes to the built-in ones, pass a JSON file
+with the `-quiz` flag. The flag can be repeated to add several
+quizzes:
+
+```sh
+go run . -quiz history.json -quiz science.json
+```
+
+A quiz file looks like this:
+
+```json
+{
+  "title": "History",
+  "questions": [
+    {
+      "text": "In which year did the Ottoman Empire conquer Istanbul?",
+      "options": ["1071", "1299", "1453", "1923"],
+      "correct_option": 2,
+      "duration_seconds": 15
+    }
+  ]
+}
+```
+
+Each question needs at least two options. `correct_option` is
+the index of the correct option, starting from 0. The server
+checks every file at startup and does not start if a file is
+invalid, printing the file name and the reason.
 
 ### Building a Binary
 
