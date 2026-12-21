@@ -222,7 +222,17 @@ func (a *App) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			a.Room.SendChatMessage(p.ID, s.Text)
 
 		case "cheat":
-			a.Room.tryCheat(p.ID, client)
+			var s CheatMessage
+
+			err = json.Unmarshal(msg, &s)
+			if err != nil {
+				log.Println(err)
+				continue
+			}
+
+			cheatMsg := a.Room.UseCheat(p.ID, s.QuestionID)
+
+			client.SendJSON(cheatMsg)
 		}
 	}
 }
@@ -334,7 +344,9 @@ func (a *App) handleAdminWebSocket(w http.ResponseWriter, r *http.Request) {
 			}
 
 		case "reset_game":
-			if !a.Room.ResetGame(client) {
+			if a.Room.ResetGame(client) {
+				log.Println("Game session ended")
+			} else {
 				log.Println("Reset request rejected")
 			}
 

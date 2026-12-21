@@ -23,6 +23,7 @@ func NewQuestionMessage(g *Game) QuestionMessage {
 		Options:    quest.Options,
 		ServerTime: time.Now().UnixMilli(),
 		Deadline:   g.questionDeadline.UnixMilli(),
+		CheatLimit: cheatLimit(quest),
 	}
 }
 

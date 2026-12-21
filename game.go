@@ -12,6 +12,7 @@ type Game struct {
 	readyGen         uint64
 	readyDeadline    time.Time
 	answers          map[string]Answer // keyed by player ID
+	eliminated       map[string][]int  // keyed by player ID; options removed by cheats
 	distribution     []int
 }
 

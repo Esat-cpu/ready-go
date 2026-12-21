@@ -52,7 +52,8 @@ export class GameView {
     this.selected = null;
     this.commandSent = false;
     this.cheats = 0;
-    this.cheatUsedFor = null;
+    this.cheatPending = false;
+    this.eliminated = [];
     this.cheatButton = byId("cheat-button");
     this.endButton = byId("end-game-button");
     this.endDialog = byId("end-game-dialog");
@@ -89,7 +90,10 @@ export class GameView {
 
   setConnected(connected) {
     this.connected = connected;
-    if (!connected) this.commandSent = false;
+    if (!connected) {
+      this.commandSent = false;
+      this.cheatPending = false;
+    }
     this.updateControls();
   }
 
@@ -100,12 +104,13 @@ export class GameView {
       const locked = !this.connected || now() >= this.question.endsAt ||
         this.pending !== null || this.selected !== null;
       for (const [index, button] of Array.from(byId("question-options").children).entries()) {
-        button.disabled = locked;
+        button.disabled = locked || this.eliminated.includes(index);
         button.setAttribute("aria-pressed", String(index === (this.selected ?? this.pending)));
       }
       if (this.cheatButton) {
         this.cheatButton.hidden = this.cheats <= 0;
-        this.cheatButton.disabled = locked || this.cheatUsedFor === this.question.id;
+        this.cheatButton.disabled = locked || this.cheatPending ||
+          this.eliminated.length >= (this.question.cheat_limit ?? 0);
         this.cheatButton.textContent = `Joker · ${this.cheats}`;
         this.cheatButton.setAttribute("aria-label", `Joker kullan, ${this.cheats} hak kaldı`);
       }
@@ -115,32 +120,42 @@ export class GameView {
   // Called at game start and after a reconnect with the player's remaining jokers.
   setCheats(count) {
     this.cheats = Number.isInteger(count) && count > 0 ? count : 0;
-    if (this.phase !== "question") this.cheatUsedFor = null;
     this.updateControls();
   }
 
   useCheat() {
-    if (this.phase !== "question" || !this.connected || this.cheats <= 0 ||
-        this.cheatUsedFor === this.question.id || this.selected !== null ||
+    if (this.phase !== "question" || !this.connected || this.cheats <= 0 || this.cheatPending ||
+        this.eliminated.length >= (this.question.cheat_limit ?? 0) || this.selected !== null ||
         this.pending !== null || now() >= this.question.endsAt) return;
-    if (this.send({ type: "cheat" })) {
-      this.cheatUsedFor = this.question.id;
+    if (this.send({ type: "cheat", question_id: this.question.id })) {
+      this.cheatPending = true;
       this.updateControls();
     }
   }
 
   cheatResult(message) {
     this.cheats = Number.isInteger(message.remaining_cheats) ? message.remaining_cheats : 0;
-    if (this.phase === "question") {
-      const tile = byId("question-options").children[message.correct_option];
-      if (message.ok && tile) {
-        tile.classList.add("cheat-hint");
-        byId("answer-status").textContent = "Joker: doğru cevap " + String.fromCharCode(65 + message.correct_option) + ".";
-      } else if (!message.ok) {
-        byId("answer-status").textContent = "Joker hakkın kalmadı.";
+    if (this.phase === "question" && this.question.id === message.question_id) {
+      this.cheatPending = false;
+      this.eliminate(message.eliminated, true);
+      if (!message.accepted) {
+        byId("answer-status").textContent = this.cheats > 0 ? "Joker kullanılamadı." : "Joker hakkın kalmadı.";
       }
     }
     this.updateControls();
+  }
+
+  // Marks the given options as removed by a joker. Only newly removed ones animate.
+  eliminate(options, animate) {
+    if (!Array.isArray(options)) return;
+    const tiles = byId("question-options").children;
+    for (const index of options) {
+      if (!Number.isInteger(index) || !tiles[index] || this.eliminated.includes(index)) continue;
+      this.eliminated.push(index);
+      tiles[index].classList.add("eliminated");
+      tiles[index].classList.toggle("eliminating", animate);
+      tiles[index].append(element("span", "visually-hidden", " (elendi)"));
+    }
   }
 
   ready(deadline, serverTime) {
@@ -175,7 +190,7 @@ export class GameView {
       );
       this.pending = null;
       this.selected = null;
-      this.cheatUsedFor = null;
+      this.cheatPending = false;
       if (!this.isAdmin) byId("answer-status").textContent = "";
     }
     if (Number.isInteger(message.selected_option)) {
@@ -184,6 +199,7 @@ export class GameView {
       if (!this.isAdmin) byId("answer-status").textContent = "Cevabın kabul edildi.";
     }
     if (!same) {
+      this.eliminated = [];
       byId("question-text").textContent = message.text;
       byId("question-options").replaceChildren(...message.options.map((label, index) => {
         const tile = optionTile(this.isAdmin ? "div" : "button", index, label);
@@ -194,6 +210,7 @@ export class GameView {
         return tile;
       }));
     }
+    if (!this.isAdmin) this.eliminate(message.eliminated, false);
     const tick = () => {
       const remaining = Math.max(0, message.endsAt - now());
       const timer = byId("time-left");
@@ -207,7 +224,7 @@ export class GameView {
   }
 
   answer(option) {
-    if (this.phase !== "question" || !this.connected || this.selected !== null ||
+    if (this.phase !== "question" || !this.connected || this.eliminated.includes(option) || this.selected !== null ||
         this.pending !== null || now() >= this.question.endsAt) return;
     if (this.send({ type: "answer", question_id: this.question.id, option })) {
       this.pending = option;

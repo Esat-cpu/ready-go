@@ -214,8 +214,11 @@ button.option-tile:enabled { cursor: pointer; }
 .option-tile.correct { --share-color: var(--good); background: var(--correct-fill, #193e36); border-color: var(--good); }
 .option-tile.wrong-answer { --share-color: var(--error); background: var(--wrong-fill, #442c33); border-color: var(--error); }
 .correct .option-letter, .correct .option-count { color: var(--good); }
-.option-tile.cheat-hint { border-color: var(--good); box-shadow: inset 0 0 0 1px var(--good); }
-.cheat-hint .option-letter { color: var(--good); }
+.option-tile.eliminated { opacity: .45; }
+.eliminated :is(.option-letter, .option-label) { color: var(--muted); }
+.eliminated .option-letter { border-color: var(--line); }
+.eliminated .option-label { position: relative; justify-self: start; }
+.eliminated .option-label::after { content: ""; position: absolute; left: -.2em; right: -.2em; top: 50%; height: 2px; border-radius: 1px; background: var(--error); transform-origin: left; }
 .heading-tools { display: inline-flex; align-items: center; gap: .5rem; }
 .cheat-button { padding: .3rem .7rem; border: 1px solid var(--good); border-radius: 999px; background: transparent; color: var(--good); font: inherit; letter-spacing: 0; cursor: pointer; }
 .cheat-button:hover:not(:disabled) { background: var(--correct-fill, #193e36); }
@@ -286,10 +289,16 @@ button.option-tile:enabled { cursor: pointer; }
   .reveal .correct .option-letter { animation: confirm .28s ease-out; }
   #result-options.reveal .option-tile::after { animation: tally .32s ease-out; }
   .reveal .wrong-answer .option-letter { animation: miss .24s ease-out; }
+  .option-tile.eliminating { animation: eliminate-fade .35s .15s ease-out backwards; }
+  .eliminating :is(.option-letter, .option-label) { animation: eliminate-text .35s .15s ease-out backwards; }
+  .eliminating .option-label::after { animation: strike .18s ease-out backwards; }
   @keyframes stage-in { from { opacity: .45; transform: translateY(5px); } }
   @keyframes ready-in { from { transform: scale(.92); } }
   @keyframes go-in { from { transform: scale(.78); } 60% { transform: scale(1.14); } to { transform: scale(1); } }
   @keyframes confirm { from { transform: scale(.84); } 65% { transform: scale(1.12); } }
   @keyframes tally { from { transform: scaleX(0); } }
+  @keyframes strike { from { transform: scaleX(0); } }
+  @keyframes eliminate-fade { from { opacity: 1; } }
+  @keyframes eliminate-text { from { color: var(--text); } }
   @keyframes miss { 25% { transform: translateX(-3px); } 65% { transform: translateX(2px); } }
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,7 +15,8 @@ const (
 	maxChatMessageRunes  = 200
 	maxFeedItems         = 50
 	lobbyPlayersThrottle = 250 * time.Millisecond
-	maxCheats            = 10
+	maxCheats            = 10 // cheats per player in a game
+	maxCheatsPerQuestion = 2  // cheats a player can use on one question
 )
 
 type Room struct {
@@ -216,6 +219,7 @@ func (r *Room) Connect(playerID string, client *Client) bool {
 		if ans, answered := r.game.answers[p.ID]; answered {
 			m.SelectedOption = new(ans.Option)
 		}
+		m.Eliminated = r.game.eliminated[p.ID]
 
 		err := client.SendJSON(m)
 		if err != nil {
@@ -569,6 +573,7 @@ func (r *Room) startQuestionLocked() {
 	r.game.currQuestNumber++
 	r.game.questionGen++
 	r.game.answers = make(map[string]Answer, len(r.players))
+	r.game.eliminated = make(map[string][]int)
 
 	if r.game.questionTimer != nil {
 		r.game.questionTimer.Stop()
@@ -769,6 +774,7 @@ func (r *Room) finishGameLocked() {
 	r.broadcastToLocked(sendQ, msg)
 }
 
+// ResetGame returns the room to the lobby after the final standings.
 func (r *Room) ResetGame(client *Client) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -795,6 +801,7 @@ func (r *Room) ResetGame(client *Client) bool {
 	return true
 }
 
+// EndGame finishes the game early from the leaderboard and shows the final standings.
 func (r *Room) EndGame(client *Client) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -807,35 +814,75 @@ func (r *Room) EndGame(client *Client) bool {
 	return true
 }
 
-func (r *Room) tryCheat(pid string, c *Client) {
+// cheatLimit is how many options of q a player can remove with cheats.
+// At least one wrong option always stays next to the correct one.
+func cheatLimit(q *Question) int {
+	return max(0, min(maxCheatsPerQuestion, len(q.Options)-2))
+}
+
+// UseCheat removes a random wrong option of the current question for the player.
+// The response carries the player's current state even when it is rejected.
+func (r *Room) UseCheat(playerID string, questionID int) CheatResponseMessage {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if r.game.phase != PhaseQuestion {
-		return
-	}
-
-	p, ok := r.players[pid]
-	if !ok {
-		return
-	}
-
 	responseMessage := CheatResponseMessage{
-		Type: "cheat_response",
+		Type:       "cheat_response",
+		QuestionID: questionID,
 	}
 
-	if p.cheats == 0 {
-		responseMessage.Ok = false
-	} else {
-		p.cheats--
-		responseMessage.Ok = true
-		responseMessage.CorrectOption = new(r.game.currQuestion().CorrectOption)
+	p, ok := r.players[playerID]
+	if !ok {
+		return responseMessage
 	}
 
 	responseMessage.RemainingCheats = p.cheats
 
-	err := c.SendJSON(responseMessage)
-	if err != nil {
-		log.Println(err)
+	if r.game.phase != PhaseQuestion {
+		return responseMessage
 	}
+
+	quest := r.game.currQuestion()
+
+	if quest.ID != questionID {
+		return responseMessage
+	}
+
+	eliminated := r.game.eliminated[playerID]
+	responseMessage.Eliminated = slices.Clone(eliminated)
+
+	if p.cheats == 0 {
+		return responseMessage
+	}
+
+	if len(eliminated) >= cheatLimit(quest) {
+		return responseMessage
+	}
+
+	if _, ok := r.game.answers[playerID]; ok {
+		return responseMessage
+	}
+
+	if !time.Now().Before(r.game.questionDeadline) {
+		return responseMessage
+	}
+
+	candidates := make([]int, 0, len(quest.Options))
+
+	for i := range quest.Options {
+		if i != quest.CorrectOption && !slices.Contains(eliminated, i) {
+			candidates = append(candidates, i)
+		}
+	}
+
+	// cheatLimit keeps candidates non-empty
+	eliminated = append(eliminated, candidates[rand.IntN(len(candidates))])
+	r.game.eliminated[playerID] = eliminated
+	p.cheats--
+
+	responseMessage.Accepted = true
+	responseMessage.Eliminated = slices.Clone(eliminated)
+	responseMessage.RemainingCheats = p.cheats
+
+	return responseMessage
 }

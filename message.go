@@ -38,7 +38,10 @@ type ChatMessage struct {
 	Text   string `json:"text"`
 }
 
-type CheatMessage Signal // "cheat"
+type CheatMessage struct {
+	Signal         // "cheat"
+	QuestionID int `json:"question_id"`
+}
 
 // Server -> Client (All)
 
@@ -90,6 +93,8 @@ type QuestionMessage struct {
 	ServerTime     int64    `json:"server_time"`
 	Deadline       int64    `json:"deadline"`
 	SelectedOption *int     `json:"selected_option,omitempty"`
+	CheatLimit     int      `json:"cheat_limit"`
+	Eliminated     []int    `json:"eliminated,omitempty"`
 }
 
 type LeaderboardMessage struct {
@@ -129,10 +134,11 @@ type PlayerResultMessage struct {
 type ChatRejectMessage Signal // "chat_reject"
 
 type CheatResponseMessage struct {
-	Signal               // "cheat_response"
-	Ok              bool `json:"ok"`
-	CorrectOption   *int `json:"correct_option,omitempty"`
-	RemainingCheats uint `json:"remaining_cheats"`
+	Signal                // "cheat_response"
+	QuestionID      int   `json:"question_id"`
+	Accepted        bool  `json:"accepted"`
+	Eliminated      []int `json:"eliminated"`
+	RemainingCheats uint  `json:"remaining_cheats"`
 }
 
 type RemainingCheatsMessage struct {

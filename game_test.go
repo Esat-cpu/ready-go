@@ -514,3 +514,89 @@ func TestFinishQuestionScoresAndResults(t *testing.T) {
 		t.Errorf("unexpected p3 result %v", p3)
 	}
 }
+
+// --- Cheats ---
+
+func TestCheatLimit(t *testing.T) {
+	cases := []struct{ options, want int }{{2, 0}, {3, 1}, {4, 2}, {5, 2}}
+	for _, c := range cases {
+		q := &Question{Options: make([]string, c.options)}
+		if got := cheatLimit(q); got != c.want {
+			t.Errorf("%d options: expected limit %d, got %d", c.options, c.want, got)
+		}
+	}
+}
+
+func TestUseCheat(t *testing.T) {
+	tr := newTestRoom(t, "p1", "p2")
+	quiz := testQuiz(1)
+	quiz.Questions[0].Options = []string{"A", "B", "C", "D"}
+	correct := quiz.Questions[0].CorrectOption
+
+	tr.room.mu.Lock()
+	tr.room.players["p1"].cheats = 3
+	tr.room.players["p2"].cheats = 1
+	tr.room.mu.Unlock()
+
+	if resp := tr.room.UseCheat("p1", 100); resp.Accepted {
+		t.Error("cheat accepted outside the question phase")
+	}
+
+	tr.startQuestion(t, quiz)
+
+	if resp := tr.room.UseCheat("p1", 999); resp.Accepted {
+		t.Error("cheat accepted for the wrong question")
+	}
+	if resp := tr.room.UseCheat("nobody", 100); resp.Accepted {
+		t.Error("cheat accepted for an unknown player")
+	}
+
+	var resp CheatResponseMessage
+	for i := 1; i <= 2; i++ {
+		resp = tr.room.UseCheat("p1", 100)
+		if !resp.Accepted {
+			t.Fatalf("cheat %d rejected", i)
+		}
+		if len(resp.Eliminated) != i {
+			t.Fatalf("cheat %d: expected %d eliminated, got %v", i, i, resp.Eliminated)
+		}
+		if uint(3-i) != resp.RemainingCheats {
+			t.Errorf("cheat %d: expected %d remaining, got %d", i, 3-i, resp.RemainingCheats)
+		}
+	}
+	eliminated := resp.Eliminated
+	if eliminated[0] == eliminated[1] {
+		t.Errorf("the same option was eliminated twice: %v", eliminated)
+	}
+	if slices.Contains(eliminated, correct) {
+		t.Errorf("the correct option was eliminated: %v", eliminated)
+	}
+
+	resp = tr.room.UseCheat("p1", 100)
+	if resp.Accepted {
+		t.Error("cheat accepted over the per-question limit")
+	}
+	if resp.RemainingCheats != 1 || !slices.Equal(resp.Eliminated, eliminated) {
+		t.Errorf("rejected cheat changed state: %+v", resp)
+	}
+
+	// A reconnecting player gets the eliminated options back.
+	c := newTestClient()
+	if !tr.room.Connect("p1", c) {
+		t.Fatal("reconnect failed")
+	}
+	q := lastOfType(t, drain(t, c), "question")
+	got, _ := q["eliminated"].([]any)
+	if len(got) != len(eliminated) || got[0] != float64(eliminated[0]) || got[1] != float64(eliminated[1]) {
+		t.Errorf("expected eliminated %v after reconnect, got %v", eliminated, q["eliminated"])
+	}
+
+	// A player who already answered cannot use a cheat.
+	opt := 0
+	if !tr.room.SubmitAnswer("p2", 100, &opt) {
+		t.Fatal("answer rejected")
+	}
+	if resp := tr.room.UseCheat("p2", 100); resp.Accepted || resp.RemainingCheats != 1 {
+		t.Errorf("cheat accepted after answering: %+v", resp)
+	}
+}
