@@ -30,7 +30,8 @@ connection management, simplicity and ease of deployment.
 - Multiplayer lobby and session management
 - Local network IP detection and offline QR code join
 - Lobby chat with join and leave notifications
-- Custom quizzes loaded from JSON files
+- Custom quizzes, created in the browser or loaded from
+  JSON files
 - Timed questions and speed-based scoring
 - Jokers that eliminate wrong options, with the number
   per player set by the administrator
@@ -148,9 +149,15 @@ the `PORT` environment variable.
 
 ### Adding Quizzes
 
-To add your own quizzes to the built-in ones, pass a JSON file
-with the `-quiz` flag. The flag can be repeated to add several
-quizzes:
+To create a quiz in the browser, choose "+ Yeni yarışma" in the
+administrator lobby. The quiz editor opens in a new tab, and the
+finished quiz appears in the lobby without a restart. Quizzes
+added this way are lost when the server stops, so the editor
+offers to save them as a JSON file. A saved file can be opened
+in the editor again.
+
+To load quiz files at startup, pass them with the `-quiz` flag.
+The flag can be repeated to add several quizzes:
 
 ```sh
 go run . -quiz history.json -quiz science.json
