@@ -26,7 +26,8 @@
         <form id="join-form" action="/join" method="post">
           <div class="field">
             <label for="nickname">Takma adın</label>
-            <input id="nickname" name="nickname" type="text" placeholder="Takma adını yaz" autocomplete="nickname" required aria-describedby="join-error">
+            <input id="nickname" name="nickname" type="text" maxlength="25" placeholder="Takma adını yaz" autocomplete="nickname" required aria-describedby="join-error nickname-count">
+            <p class="char-count" id="nickname-count" aria-live="polite"></p>
           </div>
           <p class="form-error" id="join-error" role="alert" hidden></p>
           <button class="button button-primary" id="join-button" type="submit">Yarışmaya katıl</button>

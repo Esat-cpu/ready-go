@@ -9,11 +9,15 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const sessionCookieMaxAge = int(8 * time.Hour / time.Second)
 const maxLoginTokens = 3
 const loginInterval = 10 * time.Second
+const maxNicknameRunes = 25
+const maxRequestBodyBytes = 4 << 10
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -61,6 +65,8 @@ func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
 		Nickname string `json:"nickname"`
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+
 	err := json.NewDecoder(r.Body).Decode(&body)
 	if err != nil {
 		http.Error(w, "Geçersiz JSON", http.StatusBadRequest)
@@ -71,6 +77,16 @@ func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
 
 	if body.Nickname == "" {
 		http.Error(w, "nickname alanı gereklidir", http.StatusBadRequest)
+		return
+	}
+
+	if utf8.RuneCountInString(body.Nickname) > maxNicknameRunes {
+		http.Error(w, "Takma ad en fazla 25 karakter olabilir", http.StatusBadRequest)
+		return
+	}
+
+	if strings.ContainsFunc(body.Nickname, unicode.IsControl) {
+		http.Error(w, "Takma ad geçersiz karakter içeriyor", http.StatusBadRequest)
 		return
 	}
 
@@ -136,6 +152,8 @@ func (a *App) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Code string `json:"code"`
 	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 
 	err = json.NewDecoder(r.Body).Decode(&body)
 	if err != nil {
