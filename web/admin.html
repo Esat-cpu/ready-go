@@ -55,12 +55,17 @@
             </div>
             <div class="field">
               <div class="label-row">
-                <label for="quiz-select">Yarışma</label>
+                <span class="field-label" id="quiz-label">Yarışma</span>
                 <a class="label-link" href="/admin/quizzes/new" target="_blank" rel="noopener">+ Yeni yarışma</a>
               </div>
-              <select id="quiz-select" disabled>
-                <option value="">Yarışmalar yükleniyor…</option>
-              </select>
+              <div class="quiz-picker" id="quiz-picker">
+                <button class="quiz-picker-button empty" id="quiz-button" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="quiz-list" aria-labelledby="quiz-label quiz-button" disabled>
+                  <span class="quiz-picker-title">Yarışmalar yükleniyor…</span>
+                  <span class="quiz-picker-count"></span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <ul class="quiz-picker-list" id="quiz-list" role="listbox" aria-labelledby="quiz-label" hidden></ul>
+              </div>
             </div>
             <div class="cheat-field">
               <span id="cheat-label">Joker hakkı</span>

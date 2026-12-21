@@ -9,8 +9,17 @@ type Quiz struct {
 }
 
 type QuizInfo struct {
-	ID    int    `json:"id"`
-	Title string `json:"title"`
+	ID            int    `json:"id"`
+	Title         string `json:"title"`
+	QuestionCount int    `json:"question_count"`
+}
+
+func (q Quiz) Info() QuizInfo {
+	return QuizInfo{
+		ID:            q.ID,
+		Title:         q.Title,
+		QuestionCount: len(q.Questions),
+	}
 }
 
 func defaultQuizzes() []Quiz {

@@ -1,6 +1,7 @@
+import { QuizPicker } from "./quiz-picker.js";
+
 export function bindQuizControls(playerList, send, lobbyConnected) {
-  const select = document.querySelector("#quiz-select");
-  const placeholder = select.options[0];
+  const picker = new QuizPicker(document.querySelector("#quiz-picker"), updateStartButton);
   const cheatOutput = document.querySelector("#cheat-count");
   const cheatMinus = document.querySelector("#cheat-minus");
   const cheatPlus = document.querySelector("#cheat-plus");
@@ -22,7 +23,7 @@ export function bindQuizControls(playerList, send, lobbyConnected) {
   }
 
   function canStart() {
-    return select.selectedIndex > 0 && lobbyConnected() && playerList.players.size > 0;
+    return picker.selectedId !== null && lobbyConnected() && playerList.players.size > 0;
   }
 
   function updateStartButton() {
@@ -91,34 +92,23 @@ export function bindQuizControls(playerList, send, lobbyConnected) {
     }
   }
 
-  // Rebuilds the list and keeps the current choice, so it can run again when a quiz is added.
   async function loadQuizzes() {
     try {
       const response = await fetch("/admin/quizzes");
       if (!response.ok) throw new Error("Quiz catalog request failed");
-      const quizzes = await response.json();
-      const selected = select.value;
-      select.replaceChildren(placeholder);
-      for (const quiz of quizzes) {
-        if (!Number.isSafeInteger(quiz?.id) || typeof quiz.title !== "string" || !quiz.title.trim()) continue;
-        select.add(new Option(quiz.title, String(quiz.id)));
-      }
-      select.value = selected;
-      if (select.selectedIndex === -1) select.selectedIndex = 0;
-      select.disabled = select.options.length === 1;
-      placeholder.textContent = select.disabled ? "Kayıtlı yarışma yok" : "Yarışma seç";
+      picker.setQuizzes(await response.json());
     } catch {
-      placeholder.textContent = "Yarışmalar yüklenemedi";
+      // A failed refresh keeps the list that is already shown.
+      if (picker.quizzes.length === 0) picker.render("Yarışmalar yüklenemedi");
     }
     updateStartButton();
   }
 
-  select.addEventListener("change", updateStartButton);
   cheatMinus.addEventListener("click", () => setCheats(cheats - 1));
   cheatPlus.addEventListener("click", () => setCheats(cheats + 1));
   button.addEventListener("click", () => {
     if (!canStart()) return;
-    if (send({ type: "start_game", quiz_id: Number(select.value), cheats })) {
+    if (send({ type: "start_game", quiz_id: picker.selectedId, cheats })) {
       status.textContent = "Başlatma isteği gönderildi.";
     }
   });

@@ -205,7 +205,7 @@ func (a *App) handleQuizzes(w http.ResponseWriter, r *http.Request) {
 	qs := make([]QuizInfo, 0, len(a.quizzes))
 
 	for _, quiz := range a.quizzes {
-		qs = append(qs, QuizInfo{ID: quiz.ID, Title: quiz.Title})
+		qs = append(qs, quiz.Info())
 	}
 
 	a.quizzesMu.RUnlock()
@@ -245,7 +245,7 @@ func (a *App) handleAddQuiz(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(QuizInfo{ID: quiz.ID, Title: quiz.Title})
+	json.NewEncoder(w).Encode(quiz.Info())
 }
 
 func (a *App) handleQuizEditor(w http.ResponseWriter, r *http.Request) {
