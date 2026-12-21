@@ -4,7 +4,7 @@
 const maxOptions = 6;
 const minOptions = 2; // must match minOptions in quiz_file.go
 const defaultDuration = 15;
-const maxDuration = 600;
+const maxDuration = 600; // must match maxQuestionDurationSeconds in quiz_file.go
 const maxFileBytes = 1 << 20; // must match maxQuizBodyBytes in handlers.go
 const maxShownErrors = 6;
 

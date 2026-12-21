@@ -12,6 +12,7 @@ import (
 )
 
 const minOptions = 2 // a question needs at least two options to be a choice
+const maxQuestionDurationSeconds = 600
 
 type quizFile struct {
 	Title     string         `json:"title"`
@@ -134,6 +135,10 @@ func (q questionFile) validate() error {
 
 	if q.DurationSeconds <= 0 {
 		return errors.New("duration_seconds must be positive")
+	}
+
+	if q.DurationSeconds > maxQuestionDurationSeconds {
+		return fmt.Errorf("duration_seconds must be at most %d", maxQuestionDurationSeconds)
 	}
 
 	return nil
