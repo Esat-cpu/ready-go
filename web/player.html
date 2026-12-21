@@ -14,6 +14,13 @@
     <header class="site-header">
       <a class="brand" href="/" aria-label="Ready, Go! ana sayfa"><span class="brand-ready">Ready,</span> <span class="brand-go">Go!</span></a>
       <span class="header-nickname">{{.Nickname}}</span>
+      <button class="help-button" id="help-button" type="button" aria-label="Nasıl oynanır?" aria-haspopup="dialog" title="Nasıl oynanır?" hidden>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="9.25"/>
+          <path d="M9.6 9.4a2.5 2.5 0 0 1 4.85.85c0 1.65-2.45 2.15-2.45 3.6"/>
+          <path d="M12 17.3h.01" stroke-width="2.4"/>
+        </svg>
+      </button>
       <button class="theme-button" type="button" aria-label="Koyu mavi tema" aria-pressed="false" title="Temayı değiştir">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
           <circle cx="8.5" cy="10" r="6.5" fill="#DCEBF2"/>
@@ -66,6 +73,18 @@
             <p class="chat-hint" id="player-chat-hint" role="status" hidden></p>
           </form>
         </section>
+        <dialog class="confirm-dialog help-dialog" id="help-dialog" aria-labelledby="help-title">
+          <h2 id="help-title">Nasıl oynanır?</h2>
+          <ul class="help-list">
+            <li>Her soruda süre dolmadan bir şık seç. Cevabını sonradan değiştiremezsin.</li>
+            <li>Doğru cevap 10 ile 20 arası puan getirir. Ne kadar hızlı cevaplarsan o kadar çok puan alırsın.</li>
+            <li>Yönetici izin verdiyse jokerin olur. Her joker bir yanlış şıkkı eler, bir soruda en fazla 2 joker kullanabilirsin.</li>
+            <li>Yarışma sırasında bağlantın koparsa sayfayı yenile, kaldığın yerden devam edersin.</li>
+          </ul>
+          <form class="dialog-actions" method="dialog">
+            <button class="button button-primary" autofocus>Tamam</button>
+          </form>
+        </dialog>
       </section>
       <section class="game-view ready-stage" data-view="ready" aria-label="Hazırlık" hidden>
         <strong id="ready-word" role="status"></strong>

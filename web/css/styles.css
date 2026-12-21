@@ -58,6 +58,11 @@ h3 { font-size: 1.05rem; }
 .theme-button { display: grid; place-items: center; flex: 0 0 44px; height: 44px; margin-inline-start: auto; padding: 0; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
 .header-nickname + .theme-button { margin-inline-start: .6rem; }
 .theme-button:is(:hover, :focus-visible) { background: #24394a; }
+.help-button { display: grid; place-items: center; flex: 0 0 44px; height: 44px; margin-inline-start: .6rem; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #a5bdce; cursor: pointer; }
+.help-button[hidden] { display: none; }
+.help-button:is(:hover, :focus-visible) { background: #24394a; color: #dcebf2; }
+.help-button + .theme-button { margin-inline-start: .25rem; }
+.help-button[hidden] + .theme-button { margin-inline-start: .6rem; }
 .theme-button[aria-pressed="true"] circle:first-child { fill: #192c3e; stroke: #a5bdce; }
 .theme-button[aria-pressed="true"] circle:last-child { fill: #dcebf2; }
 @media (prefers-reduced-motion: no-preference) {
@@ -264,6 +269,9 @@ button.option-tile:enabled { cursor: pointer; }
 .confirm-dialog p { margin-top: .75rem; color: var(--muted); }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
 .dialog-actions .button { width: auto; }
+.help-dialog { border-top-color: var(--go); }
+.help-list { display: grid; gap: .6rem; margin-top: 1rem; padding-inline-start: 1.2rem; line-height: 1.45; }
+.help-list li::marker { color: var(--go); }
 
 @media (min-width: 640px) {
   .player-list, .host-shell .option-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

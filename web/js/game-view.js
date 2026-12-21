@@ -57,6 +57,10 @@ export class GameView {
     this.cheatButton = byId("cheat-button");
     this.endButton = byId("end-game-button");
     this.endDialog = byId("end-game-dialog");
+    this.helpButton = byId("help-button");
+    this.helpDialog = byId("help-dialog");
+
+    this.helpButton?.addEventListener("click", () => this.helpDialog.showModal());
 
     this.cheatButton?.addEventListener("click", () => this.useCheat());
 
@@ -80,6 +84,8 @@ export class GameView {
     if (this.phase === phase) return;
     clearTimeout(this.timer);
     this.endDialog?.close();
+    this.helpDialog?.close();
+    if (this.helpButton) this.helpButton.hidden = phase !== "lobby";
     this.phase = phase;
     this.commandSent = false;
     this.question = null;
