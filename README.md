@@ -32,6 +32,8 @@ connection management, simplicity and ease of deployment.
 - Lobby chat with join and leave notifications
 - Custom quizzes loaded from JSON files
 - Timed questions and speed-based scoring
+- Jokers that eliminate wrong options, with the number
+  per player set by the administrator
 - Personalised answer feedback and answer distribution
 - Live leaderboards and a final podium
 - Automatic reconnection and game state recovery,
