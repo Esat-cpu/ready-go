@@ -173,10 +173,11 @@ export class GameView {
     clearTimeout(this.timer);
     const tick = () => {
       const remaining = endsAt - now();
-      const cue = remaining > 1000 ? "ready" : remaining > 0 ? "go" : "wait";
+      // Phones often get the question a little late: keep "Go!" 300 ms longer.
+      const cue = remaining > 1000 ? "ready" : remaining > -300 ? "go" : "wait";
       word.dataset.cue = cue;
       word.textContent = { ready: "Ready", go: "Go!", wait: "Soru bekleniyor…" }[cue];
-      if (remaining > 0) this.timer = setTimeout(tick, cue === "ready" ? remaining - 1000 : remaining);
+      if (cue !== "wait") this.timer = setTimeout(tick, cue === "ready" ? remaining - 1000 : remaining + 300);
     };
     tick();
   }
