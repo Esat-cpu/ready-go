@@ -39,6 +39,8 @@ connection management, simplicity and ease of deployment.
 - Live leaderboards and a final podium
 - Automatic reconnection and game state recovery,
   including after a browser restart during a game
+- Background music on the administrator screen that
+  follows the game
 - Player presence tracking
 - Administrator-controlled game progression, with the
   option to end the game early
@@ -209,6 +211,11 @@ Once logged in, the administrator lobby displays a QR code
 and the local network join URL. Players on the same local
 network can join immediately by scanning the QR code with
 their device or opening the join URL in a browser.
+
+Music plays on the administrator screen during a game. It is
+muffled between questions and becomes clear when a question
+starts. To turn it off or on, use the speaker button in the
+header or press M.
 
 Closing and reopening the browser during a game returns to the
 current game. In the lobby, a player who leaves needs to join
