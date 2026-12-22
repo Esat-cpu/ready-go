@@ -196,6 +196,7 @@ func HTTPServer() {
 
 	mux.Handle("/css/", fileServer)
 	mux.Handle("/js/", fileServer)
+	mux.Handle("GET /favicon.svg", fileServer)
 
 	mux.HandleFunc("POST /admin/login", app.handleAdminLogin)
 	mux.HandleFunc("GET /admin", app.handleAdmin)
